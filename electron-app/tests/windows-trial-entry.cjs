@@ -79,8 +79,15 @@ app.whenReady().then(async () => {
     webPreferences: { preload: path.join(archive, 'src/main/preload.js'), contextIsolation: true, nodeIntegration: false } });
   await window.loadFile(path.join(archive, 'src/renderer/index.html'));
   await until(window, "document.getElementById('pair-screen').style.display === 'flex'");
+  const visible = name => window.webContents.executeJavaScript(`!document.querySelector('.onb-view[data-view="${name}"]').hidden`);
+  // First screen: Log in or Register. Register shows the three plans and the free trial.
+  assert.equal(await visible('welcome'), true);
+  await window.webContents.executeJavaScript("document.getElementById('onb-register').click()");
+  assert.equal(await visible('register'), true);
+  assert.equal(await window.webContents.executeJavaScript("document.querySelectorAll('.onb-plan').length"), 3);
   const valid = code => window.webContents.executeJavaScript(`${code}; document.getElementById('trial-form').checkValidity();`);
-  assert.equal(await valid("document.querySelector('#trial-options button').click()"), false);
+  assert.equal(await valid("document.getElementById('trial-start').click()"), false);
+  assert.equal(await visible('details'), true);
   // Shop name and mobile are required; payout details are optional.
   assert.equal(await valid("document.getElementById('trial-name').value = 'Trial Copy Centre'"), false);
   assert.equal(await valid("document.getElementById('trial-phone').value = '9000000012'"), true);
@@ -164,6 +171,8 @@ app.whenReady().then(async () => {
   await until(window, "document.getElementById('pair-screen').style.display === 'flex'");
   assert.equal(paired, false);
   assert.equal(await window.webContents.executeJavaScript("document.getElementById('trial-resume').hidden"), false);
+  assert.equal(await visible('welcome'), true);
+  assert.equal(await window.webContents.executeJavaScript("document.getElementById('welcome-resume').hidden"), false);
   assert.equal(await window.webContents.executeJavaScript("document.getElementById('main-app').style.display"), 'none');
   console.log('Packaged trial entry, onboarding, print approval, countdown, conversion and sign-out passed.');
   app.exit(0);
