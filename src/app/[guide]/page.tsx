@@ -122,9 +122,9 @@ export default async function GuidePage({params}:{params:Promise<{guide:string}>
   const {guide} = await params; const content = guides[guide];
   if (!content) notFound();
   const breadcrumbs = {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Home',item:SITE_URL},{'@type':'ListItem',position:2,name:content.kicker,item:`${SITE_URL}/${guide}`}]};
-  return <MarketingShell>
+  return <MarketingShell currentPath={`/${guide}`}>
     <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(breadcrumbs).replace(/</g,'\\u003c')}} />
-    <header className={styles.guideHero}><nav aria-label="Breadcrumb" className={styles.breadcrumb}><DocumentLink href="/">Home</DocumentLink><span aria-hidden="true">/</span><span aria-current="page">{content.kicker}</span></nav><p className={styles.eyebrow}>{content.kicker}</p><h1>{content.heading}</h1><p className={styles.lead}>{content.description}</p></header>
+    <header className={guide === 'pricing' ? `${styles.guideHero} ${styles.pricingHero}` : styles.guideHero}><nav aria-label="Breadcrumb" className={styles.breadcrumb}><DocumentLink href="/">Home</DocumentLink><span aria-hidden="true">/</span><span aria-current="page">{content.kicker}</span></nav><p className={styles.eyebrow}>{content.kicker}</p><h1>{content.heading}</h1><p className={styles.lead}>{content.description}</p></header>
     <div className={styles.guideBody}>{content.sections.map(section => <section className={styles.guideSection} id={section.id} key={section.id}><h2>{section.title}</h2>{section.content}</section>)}<div className={styles.actions}><DocumentLink className={styles.buttonSecondary} href="/">Back to ScanItPrintIt</DocumentLink><a className={styles.button} href={DOWNLOAD_URL}>Get the Windows app for a free trial ↗</a></div></div>
   </MarketingShell>;
 }

@@ -19,6 +19,10 @@ function publishPublicPages() {
   for (const file of ['robots.txt', 'sitemap.xml']) {
     copyFileSync(join(rendered, `${file}.body`), join(assets, file));
   }
+  if (routes['/qr-entry']?.initialRevalidateSeconds !== false) {
+    throw new Error('The QR entry page must be prerendered without revalidation.');
+  }
+  copyFileSync(join(rendered, 'qr-entry.html'), join(assets, 'qr-entry.html'));
   console.log(`Published ${paths.length} public pages as Cloudflare static HTML.`);
 }
 

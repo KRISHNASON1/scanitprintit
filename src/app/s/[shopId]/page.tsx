@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma';
 import { notFound } from 'next/navigation';
 import ShopUploadUI from '@/components/ShopUploadUI';
-import { shopAcceptsOrders, shopOrderAccessSelect, trialState } from '@/lib/shop-trial';
+import { shopOrderAccessSelect } from '@/lib/shop-trial';
+import { shopPrintInfo } from '@/lib/shop-print-info';
 
 export default async function ShopPage({ params }: { params: Promise<{ shopId: string }> }) {
   const { shopId } = await params;
@@ -13,10 +14,5 @@ export default async function ShopPage({ params }: { params: Promise<{ shopId: s
     },
   });
   if (!shop) notFound();
-  const now = new Date();
-  const open = shopAcceptsOrders(shop, now);
-  return <ShopUploadUI shop={{
-    id: shop.id, name: shop.name, pricingTiers: shop.pricingTiers,
-    open, trial: trialState(shop.trial, now),
-  }} />;
+  return <ShopUploadUI shop={shopPrintInfo(shop)} />;
 }

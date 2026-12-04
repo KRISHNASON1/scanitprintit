@@ -54,6 +54,11 @@ agent/*.exe
 # Test files
 test_files/
 test-cloudinary.js
+/electron-app/test.pdf
+
+# Local exports and working files
+/output/
+/tmp/
 
 # Product docs (internal)
 product_docs/

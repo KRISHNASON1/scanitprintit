@@ -8,10 +8,10 @@ import styles from './marketing.module.css';
 const sans = DM_Sans({ subsets: ['latin'], variable: '--marketing-sans', display: 'swap' });
 const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], variable: '--marketing-serif', display: 'swap' });
 
-export default function MarketingShell({ children }: { children: ReactNode }) {
+export default function MarketingShell({ children, currentPath }: { children: ReactNode; currentPath?: string }) {
   return <div className={`${styles.site} ${sans.variable} ${serif.variable}`}>
     <a className={styles.skipLink} href="#main-content">Skip to content</a>
-    <MarketingNav />
+    <MarketingNav currentPath={currentPath} />
     <main id="main-content" tabIndex={-1}>{children}</main>
     <footer className={styles.footer}>
       <div className={styles.footerTop}>

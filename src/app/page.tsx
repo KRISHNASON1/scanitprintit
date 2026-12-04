@@ -33,6 +33,7 @@ export default function LandingPage() {
             <a className={styles.button} href={DOWNLOAD_URL}>Get it from Microsoft Store <span aria-hidden="true">↗</span></a>
             <DocumentLink className={styles.buttonSecondary} href="/setup">See the setup guide</DocumentLink>
           </div>
+          <p className={styles.microcopy}><a className={styles.textLink} href="/download/windows/dev">Download Windows installer (.exe)</a></p>
           <p className={styles.microcopy}>Free for 24 hours with 10 free prints. Scan, upload and test printing without payments.</p>
           <div className={styles.proof}><span>No customer app</span><span>Your own print prices</span><span>₹300/month · no GST charged</span></div>
         </div>
