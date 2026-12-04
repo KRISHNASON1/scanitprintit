@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { ArrowLeft, Cpu, RefreshCw, CheckCircle2, XCircle, Printer, Settings, TrendingUp, FileText, Activity, QrCode, Download, ToggleLeft, ToggleRight, AlertCircle, CheckCircle, Save, ChevronRight } from 'lucide-react';
-import QRCode from 'qrcode';
+import { ArrowLeft, Cpu, RefreshCw, CheckCircle2, XCircle, Printer, Settings, TrendingUp, FileText, Activity, QrCode, ToggleLeft, ToggleRight, AlertCircle, CheckCircle, Save, ChevronRight } from 'lucide-react';
+import ShopQrPoster from './ShopQrPoster';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -54,42 +54,6 @@ function MiniStat({ label, value, sub }: { label: string; value: string; sub?: s
   );
 }
 
-// ─── QR Section ───────────────────────────────────────────────────────────────
-
-function QrSection({ shop }: { shop: any }) {
-  const [qrUrl, setQrUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const shopUrl = `https://www.scanitprintit.in/s/${shop.slug}`;
-
-  const generate = async () => {
-    setLoading(true);
-    try {
-      const url = await QRCode.toDataURL(shopUrl, { margin: 2, scale: 12, color: { dark: '#1a1915', light: '#ffffff' } });
-      setQrUrl(url);
-    } catch {}
-    setLoading(false);
-  };
-
-  return (
-    <div>
-      <p style={{ fontSize: 11, color: '#9CA3AF', fontFamily: 'monospace', marginBottom: 12, wordBreak: 'break-all' }}>{shopUrl}</p>
-      {qrUrl ? (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-          <div style={{ background: '#fff', border: '1px solid #E8E5DE', borderRadius: 10, padding: 16 }}>
-            <img src={qrUrl} alt="QR" style={{ width: 160, height: 160, display: 'block' }} />
-          </div>
-          <a href={qrUrl} download={`${shop.name}-qr.png`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 34, padding: '0 14px', borderRadius: 8, background: '#D97706', color: '#fff', fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>
-            <Download size={12} /> Download PNG
-          </a>
-        </div>
-      ) : (
-        <button onClick={generate} disabled={loading} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 16px', borderRadius: 8, background: '#F9F8F6', border: '1px solid #E8E5DE', color: '#6B6860', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>
-          <QrCode size={13} /> {loading ? 'Generating...' : 'Show QR Code'}
-        </button>
-      )}
-    </div>
-  );
-}
 
 // ─── Settings Panel ───────────────────────────────────────────────────────────
 
@@ -292,7 +256,7 @@ export default function AdminShopUI({ shop, userRole }: { shop: any; userRole?: 
             {/* QR Code */}
             <div className="ow-card">
               <div className="ow-card-title"><QrCode size={14} color="#D97706" /> Shop QR Code</div>
-              <QrSection shop={shop} />
+              <ShopQrPoster shop={shop} />
             </div>
 
             {/* Settings */}

@@ -1,0 +1,26 @@
+.root { color: #1A1915; }
+.primaryButton { height: 38px; padding: 0 18px; border-radius: 8px; background: #D97706; color: #fff; border: none; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; transition: background 0.15s; white-space: nowrap; }
+.primaryButton:hover { background: #B45309; }
+.secondaryButton { height: 34px; padding: 0 14px; border-radius: 8px; background: #F9F8F6; color: #6B6860; border: 1px solid #E8E5DE; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; transition: all 0.15s; white-space: nowrap; }
+.secondaryButton:hover { background: #F3F0E8; color: #1A1915; }
+.card { background: #FFFFFF; border: 1px solid #E8E5DE; border-radius: 14px; padding: 24px; }
+.cardTitle { font-size: 14px; font-weight: 700; color: #1A1915; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.twoColumns { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 5; }
+.label { font-size: 11px; font-weight: 600; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.04em; }
+.input { height: 40px; border: 1px solid #E8E5DE; border-radius: 8px; padding: 0 12px; font-size: 14px; background: #FAFAF8; color: #1A1915; outline: none; transition: all 0.15s; width: 100%; box-sizing: border-box; }
+.input:focus { border-color: #D97706; box-shadow: 0 0 0 3px rgba(217,119,6,0.12); background: #fff; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.badgeGreen { background: #DCFCE7; color: #15803D; }
+.badgeRed { background: #FEE2E2; color: #DC2626; }
+.badgeNeutral { background: #F3F4F6; color: #6B7280; }
+.badgeOrange { background: #FEF3C7; color: #92400E; }
+.tableWrap { overflow-x: auto; border-radius: 10px; border: 1px solid #E8E5DE; }
+.ordersTable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ordersTable th { padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 600; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.04em; background: #F9F8F6; border-bottom: 1px solid #E8E5DE; white-space: nowrap; }
+.ordersTable td { padding: 12px 14px; border-bottom: 1px solid #F3F0E8; vertical-align: middle; color: #1A1915; }
+.ordersTable tr:last-child td { border-bottom: none; }
+.ordersTable tr:hover td { background: #FAFAF8; }
+@media (max-width: 768px) {
+  .twoColumns { grid-template-columns: 1fr; }
+}

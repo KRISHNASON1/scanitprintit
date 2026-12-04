@@ -1,0 +1,11 @@
+{
+  "rules": [
+    {
+      "allowed": {
+        "origins": ["https://scanitprintit.in", "https://www.scanitprintit.in"],
+        "methods": ["PUT"],
+        "headers": ["Content-Type", "If-None-Match"]
+      }
+    }
+  ]
+}

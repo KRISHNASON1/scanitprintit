@@ -4,22 +4,25 @@ import { decrypt } from '@/lib/auth';
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  const isAdmin = path === '/admin' || path.startsWith('/admin/');
 
   // Protect both /admin and /owner routes
-  if (path.startsWith('/admin') || path.startsWith('/owner')) {
+  if (path === '/admin/sign-in') return NextResponse.next();
+  if (isAdmin || path.startsWith('/owner')) {
     const sessionCookie = request.cookies.get('printdesk_session')?.value;
+    const signIn = isAdmin ? '/admin/sign-in' : '/login';
     
     if (!sessionCookie) {
-      return NextResponse.redirect(new URL('/login', request.url));
+      return NextResponse.redirect(new URL(signIn, request.url));
     }
 
     const session = await decrypt(sessionCookie);
     if (!session) {
-      return NextResponse.redirect(new URL('/login', request.url));
+      return NextResponse.redirect(new URL(signIn, request.url));
     }
 
     // Role-based access control
-    if (path.startsWith('/admin') && session.role !== 'PLATFORM_ADMIN') {
+    if (isAdmin && session.role !== 'PLATFORM_ADMIN') {
       return NextResponse.redirect(new URL(session.shopId ? `/owner/${session.shopId}` : '/login', request.url)); 
     }
 

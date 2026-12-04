@@ -1,12 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { v2 as cloudinary } from 'cloudinary';
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+import { deletePrintAssets } from '@/lib/delete-print-assets';
 
 export async function GET(req: NextRequest) {
   try {
@@ -14,16 +8,30 @@ export async function GET(req: NextRequest) {
     const authHeader = req.headers.get('authorization');
     const cronSecret = process.env.CRON_SECRET;
     
-    if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+    if (!cronSecret) return NextResponse.json({ error: 'Cleanup is not configured' }, { status: 503 });
+    if (authHeader !== `Bearer ${cronSecret}`) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const now = new Date();
 
-    // 1. Find all expired files
+    // Preserve the metadata explaining why an old order cannot be retried.
+    // Avoid removing a document while the agent is processing the order.
+    // A print left unfinished for a full day needs operator review, never an automatic reprint.
+    await prisma.order.updateMany({
+      where: { status: 'PRINTING', updatedAt: { lt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+      data: { status: 'NEEDS_ATTENTION' },
+    });
+
+    // Diagnostics use receipt time, so an incorrect Windows clock cannot defeat retention.
+    await prisma.agentDiagnostic.deleteMany({ where: { receivedAt: { lt: new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000) } } });
+
+    // 1. Find expired uploads, excluding active printing.
     const expiredFiles = await prisma.file.findMany({
       where: {
         expiresAt: { lt: now },
+        OR: [{ cloudinaryUrl: { not: null } }, { convertedPdfUrl: { not: null } }],
+        order: { status: { not: 'PRINTING' } },
       },
     });
 
@@ -35,38 +43,36 @@ export async function GET(req: NextRequest) {
     let failedCount = 0;
     const deletedFileIds: string[] = [];
 
-    // 2. Delete from Cloudinary
+    // 2. Delete from print storage
     for (const file of expiredFiles) {
       try {
-        if (file.cloudinaryUrl) {
-          // Extract public_id from Cloudinary URL
-          // e.g. https://res.cloudinary.com/demo/image/upload/v1234567890/folder/file.ext
-          const parts = file.cloudinaryUrl.split('/');
-          const filename = parts.pop();
-          const folder = parts.pop();
-          const publicId = `${folder}/${filename?.split('.')[0]}`;
-
-          // Delete the original file
-          await cloudinary.uploader.destroy(publicId);
-          
-          // Also try deleting the .pdf version if it was a converted document
-          // Cloudinary uploader.destroy ignores missing files
-          await cloudinary.uploader.destroy(`${publicId}.pdf`, { resource_type: 'image' });
-        }
+        // Claim expiry before deleting the upload. Updating the order timestamp
+        // invalidates concurrent Retry requests that read the older documents.
+        const canExpire = await prisma.$transaction(async tx => {
+          const order = await tx.order.findUnique({ where: { id: file.orderId } });
+          if (!order || order.status === 'PRINTING') return false;
+          const claim = await tx.order.updateMany({
+            where: { id: order.id, status: order.status, updatedAt: order.updatedAt },
+            data: { status: ['PAID_QUEUED', 'AWAITING_APPROVAL'].includes(order.status) ? 'NEEDS_ATTENTION' : order.status, updatedAt: new Date() },
+          });
+          if (!claim.count) return false;
+          await tx.file.update({ where: { id: file.id }, data: { status: 'EXPIRED' } });
+          return true;
+        });
+        if (!canExpire) continue;
+        await deletePrintAssets(file);
         
         deletedFileIds.push(file.id);
         deletedCount++;
       } catch (err) {
-        console.error(`Failed to delete file ${file.id} from Cloudinary:`, err);
+        console.error(`Failed to delete file ${file.id} from print storage:`, err);
         failedCount++;
       }
     }
 
-    // 3. Delete from Database
+    // 3. Remove download locations, retain an expiry marker for recovery.
     if (deletedFileIds.length > 0) {
-      await prisma.file.deleteMany({
-        where: { id: { in: deletedFileIds } }
-      });
+      await prisma.file.updateMany({ where: { id: { in: deletedFileIds } }, data: { status: 'EXPIRED', cloudinaryUrl: null, convertedPdfUrl: null } });
     }
 
     return NextResponse.json({

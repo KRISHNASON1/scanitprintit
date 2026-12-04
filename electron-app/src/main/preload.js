@@ -5,6 +5,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   // ── Auth ──────────────────────────────────────────────────────────────────
   pair: (code) => ipcRenderer.invoke('auth:pair', code),
+  startTrial: (details) => ipcRenderer.invoke('auth:trial', details),
+  openTrialPlans: () => ipcRenderer.invoke('trial:plans'),
   unpair: () => ipcRenderer.invoke('auth:unpair'),
   getAuthState: () => ipcRenderer.invoke('auth:getState'),
 
@@ -14,6 +16,7 @@ contextBridge.exposeInMainWorld('api', {
   getMonthlyStats: () => ipcRenderer.invoke('stats:monthly'),
 
   // ── Queue Actions ─────────────────────────────────────────────────────────
+  approveJob: (orderId) => ipcRenderer.invoke('queue:approve', orderId),
   retryJob: (orderId) => ipcRenderer.invoke('queue:retry', orderId),
   cancelJob: (orderId) => ipcRenderer.invoke('queue:cancel', orderId),
 
@@ -21,7 +24,9 @@ contextBridge.exposeInMainWorld('api', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   getRemoteSettings: () => ipcRenderer.invoke('settings:getRemote'),
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
+  openStartupApps: () => ipcRenderer.invoke('settings:openStartupApps'),
   getPrinters: () => ipcRenderer.invoke('settings:getPrinters'),
+  getPrinterHealth: () => ipcRenderer.invoke('settings:printerHealth'),
   getQrCode: () => ipcRenderer.invoke('settings:getQrCode'),
   downloadQrCode: () => ipcRenderer.invoke('settings:downloadQrCode'),
   exportHistoryCsv: (filters) => ipcRenderer.invoke('history:exportCsv', filters),
@@ -30,6 +35,15 @@ contextBridge.exposeInMainWorld('api', {
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),
   getAppVersion: () => ipcRenderer.invoke('updater:getVersion'),
+  getDiagnosticStatus: () => ipcRenderer.invoke('diagnostics:status'),
+  printTestPage: () => ipcRenderer.invoke('diagnostics:printTestPage'),
+  getRendererReadiness: () => ipcRenderer.invoke('engine:status'),
+  retryRendererCheck: () => ipcRenderer.invoke('engine:retry'),
+  onRendererReadiness: (callback) => {
+    const handler = (_, state) => callback(state);
+    ipcRenderer.on('agent:readiness', handler);
+    return () => ipcRenderer.removeListener('agent:readiness', handler);
+  },
   onUpdaterStatus: (callback) => {
     const handler = (_, data) => callback(data);
     ipcRenderer.on('updater:status', handler);

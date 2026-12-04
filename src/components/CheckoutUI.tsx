@@ -1,260 +1,263 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { FileText, Copy, CheckCircle2, Clock, Printer, Loader2, AlertCircle, CreditCard } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, CircleAlert, Clock3, Copy, CreditCard, File, LoaderCircle, LockKeyhole, Printer, RotateCcw } from 'lucide-react';
+import { SUPPORT_EMAIL } from '@/lib/marketing';
+import { CustomerPrintFrame, rupees } from './CustomerPrintFrame';
+import PrintQueueVoice from './PrintQueueVoice';
+import styles from './customer-print.module.css';
 
-/* ─── Cashfree JS SDK types ─────────────────────────────────────────── */
 declare global {
   interface Window {
     Cashfree?: (config: { mode: string }) => {
-      checkout: (opts: { paymentSessionId: string; redirectTarget?: string }) => Promise<{ error?: any; paymentDetails?: any }>;
+      checkout: (opts: { paymentSessionId: string; redirectTarget: '_self' }) => Promise<{ error?: { message?: string } } | undefined>;
     };
   }
 }
 
-function loadCashfreeSDK(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (document.getElementById('cashfree-sdk')) { resolve(); return; }
+let cashfreeLoader: Promise<void> | undefined;
+function loadCashfreeSDK() {
+  if (window.Cashfree) return Promise.resolve();
+  cashfreeLoader ??= new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
-    script.id  = 'cashfree-sdk';
+    const fail = () => {
+      window.clearTimeout(timer);
+      script.remove();
+      reject(new Error('Cashfree could not load. Check your connection and try again.'));
+    };
+    const timer = window.setTimeout(fail, 12_000);
     script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
-    script.onload  = () => resolve();
-    script.onerror = () => reject(new Error('Cashfree SDK failed to load'));
+    script.async = true;
+    script.onload = () => {
+      window.clearTimeout(timer);
+      if (window.Cashfree) resolve();
+      else fail();
+    };
+    script.onerror = fail;
     document.head.appendChild(script);
+  }).catch(error => {
+    cashfreeLoader = undefined;
+    throw error;
   });
+  return cashfreeLoader;
 }
 
-/* ─── Status display ────────────────────────────────────────────────── */
-function StatusBlock({ status }: { status: string }) {
-  const config: Record<string, { icon: React.ReactNode; label: string; sublabel: string; color: string; bg: string }> = {
-    AWAITING_PAYMENT:  { icon: <CreditCard size={20} />,    label: 'Payment Required',   sublabel: 'Complete your payment below to proceed.',        color: 'var(--accent)',   bg: 'rgba(217,119,87,0.08)' },
-    AWAITING_APPROVAL: { icon: <Clock size={20} />,         label: 'Awaiting Approval',  sublabel: 'The shop owner will review your order shortly.', color: 'var(--warning)',  bg: 'var(--warning-bg)' },
-    PAID_QUEUED:       { icon: <Printer size={20} />,       label: 'Queued for Print',   sublabel: 'Your files are in the print queue.',             color: 'var(--info)',     bg: 'var(--info-bg)' },
-    PRINTING:          { icon: <Printer size={20} />,       label: 'Printing Now',       sublabel: 'Your document is being printed right now.',      color: 'var(--warning)',  bg: 'var(--warning-bg)' },
-    PRINTED:           { icon: <CheckCircle2 size={20} />,  label: 'Ready to Collect',   sublabel: 'Your prints are ready. Please visit the counter.',color: 'var(--success)', bg: 'var(--success-bg)' },
-    NEEDS_ATTENTION:   { icon: <AlertCircle size={20} />,   label: 'Needs Attention',    sublabel: 'Please visit the counter for assistance.',       color: 'var(--warning)',  bg: 'var(--warning-bg)' },
-    CANCELLED:         { icon: <AlertCircle size={20} />,   label: 'Cancelled',          sublabel: 'This order has been cancelled.',                 color: 'var(--danger)',   bg: 'var(--danger-bg)' },
-    CANCELLED_REFUNDED:{ icon: <AlertCircle size={20} />,   label: 'Cancelled & Refunded',sublabel: 'This order has been cancelled and refunded.',   color: 'var(--danger)',   bg: 'var(--danger-bg)' },
-  };
-  const c = config[status] ?? config['AWAITING_PAYMENT'];
-  return (
-    <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: '16px 18px', background: c.bg, borderRadius: 'var(--radius-md)', color: c.color }}>
-      <div style={{ marginTop: 1 }}>{c.icon}</div>
-      <div>
-        <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{c.label}</div>
-        <div style={{ fontSize: '0.84rem', marginTop: 3, opacity: 0.8 }}>{c.sublabel}</div>
-      </div>
-    </div>
-  );
-}
+const states = {
+  AWAITING_APPROVAL: { title: 'Waiting for the shop', description: 'The shop will review your order before printing.', icon: Clock3, tone: 'quiet' },
+  PAID_QUEUED: { title: 'In the print queue', description: 'Your files will print as soon as the printer is available.', icon: CheckCircle2, tone: 'success' },
+  PRINTING: { title: 'Printing your files', description: 'Keep your order number handy for pickup.', icon: Printer, tone: 'success' },
+  PRINTED: { title: 'Ready to collect', description: 'Show your order number at the shop counter to collect your prints.', icon: CheckCircle2, tone: 'success' },
+  SIMULATED_PRINTED: { title: 'Test order complete', description: 'This order was processed in the shop’s test mode.', icon: CheckCircle2, tone: 'success' },
+  NEEDS_ATTENTION: { title: 'Please check at the counter', description: 'The shop needs to review this order. Show them your order number.', icon: CircleAlert, tone: 'warn' },
+  CANCELLED: { title: 'Order cancelled', description: 'Ask at the counter if you need help with this order.', icon: CircleAlert, tone: 'warn' },
+  CANCELLED_REFUNDED: { title: 'Order refunded', description: 'The shop cancelled this order and issued a refund.', icon: CircleAlert, tone: 'warn' },
+  EXPIRED: { title: 'Order expired', description: 'Start a new print order to upload your files again.', icon: CircleAlert, tone: 'warn' },
+};
+const terminal = new Set(['PRINTED', 'SIMULATED_PRINTED', 'CANCELLED', 'CANCELLED_REFUNDED', 'EXPIRED']);
 
-/* ─── Main component ────────────────────────────────────────────────── */
-export default function CheckoutUI({ order }: { order: any }) {
-  const [status,      setStatus]      = useState(order.status);
-  const [copied,      setCopied]      = useState(false);
-  const [paying,      setPaying]      = useState(false);
-  const [payError,    setPayError]    = useState('');
+export type PrintOrderView = {
+  id: string;
+  orderNumber: string;
+  customerName: string | null;
+  shop: { name: string; slug: string };
+  files: { id: string; originalName: string }[];
+  status: string;
+  trialPrint: boolean;
+  paymentPauseReason?: string;
+  pageCount: number;
+  totalAmount: number;
+  settings: { mode?: string; sides?: string; copies?: number } | null;
+};
+
+export default function CheckoutUI({ order }: { order: PrintOrderView }) {
+  const [status, setStatus] = useState(order.status);
+  const [copied, setCopied] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState('');
   const [customerName, setCustomerName] = useState(order.customerName ?? '');
-  const [nameSaved,   setNameSaved]   = useState(!!order.customerName);
+  const [statusError, setStatusError] = useState(false);
+  const paymentActive = useRef(false);
+  const statusRequest = useRef(false);
+  const isPayable = status === 'AWAITING_PAYMENT';
+  const isTerminal = terminal.has(status);
+  const result = states[status as keyof typeof states] ?? states.NEEDS_ATTENTION;
+  const StatusIcon = result.icon;
+  const inPrintQueue = status === 'PAID_QUEUED' || status === 'PRINTING';
+  const confirmed = result.tone === 'success' || status === 'AWAITING_APPROVAL';
+  const amount = rupees.format(order.totalAmount);
+  const reviewDescription = order.paymentPauseReason
+    ? 'Check your files and print settings.' : 'Check your files and settings before paying.';
 
-  // Poll status from server every 5s while order is not terminal
-  const isTerminal = ['PRINTED', 'SIMULATED_PRINTED', 'CANCELLED', 'CANCELLED_REFUNDED', 'EXPIRED'].includes(status);
-  
-  const checkStatus = async () => {
-    const res  = await fetch(`/api/orders/${order.id}/status`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.status) setStatus(data.status);
+  const checkStatus = useCallback(async () => {
+    if (statusRequest.current) return;
+    statusRequest.current = true;
+    try {
+      const response = await fetch(`/api/orders/${order.id}/status`, {
+        cache: 'no-store', signal: AbortSignal.timeout(8_000),
+      });
+      if (!response.ok) throw new Error('Status unavailable');
+      const data = await response.json();
+      if (typeof data.status !== 'string') throw new Error('Status unavailable');
+      setStatus(data.status);
+      setStatusError(false);
+    } catch {
+      setStatusError(true);
+    } finally {
+      statusRequest.current = false;
     }
-  };
+  }, [order.id]);
 
   useEffect(() => {
     if (isTerminal) return;
-    // Check immediately on mount (catches the payment redirect instantly)
-    checkStatus();
-    const id = setInterval(checkStatus, 5000);
-    return () => clearInterval(id);
-  }, [order.id, isTerminal]);
+    const initial = window.setTimeout(() => { void checkStatus(); }, 0);
+    const interval = window.setInterval(() => { if (!document.hidden) void checkStatus(); }, 5000);
+    const onFocus = () => { if (!document.hidden) void checkStatus(); };
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [checkStatus, isTerminal]);
 
-  const copyOrderNumber = () => {
-    navigator.clipboard.writeText(order.orderNumber);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+  async function copyOrderNumber() {
+    try {
+      await navigator.clipboard.writeText(order.orderNumber);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      setCopied(false);
+    }
+  }
 
-  const handlePay = async () => {
-    if (!customerName.trim()) {
-      setPayError('Please enter your name before paying.');
+  async function pay(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (paymentActive.current || !isPayable || order.paymentPauseReason) return;
+    const name = customerName.trim();
+    if (!name) {
+      setPayError('Enter the name you’ll give at the counter.');
       return;
     }
+    paymentActive.current = true;
     setPaying(true);
     setPayError('');
     try {
-      // 1. Load Cashfree JS
       await loadCashfreeSDK();
-
-      // 2. Create payment session (also saves the customer name)
-      const res  = await fetch('/api/payment/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: order.id, customerName: customerName.trim() }),
+      const response = await fetch('/api/payment/create', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: order.id, customerName: name }),
+        signal: AbortSignal.timeout(20_000),
       });
-      const data = await res.json();
-
-      // 409 = order already paid (fallback updated it before this click)
-      if (res.status === 409 && data.error?.includes('already been paid')) {
-        // Refresh status from server — the order moved to PAID_QUEUED/AWAITING_APPROVAL
-        const statusRes = await fetch(`/api/orders/${order.id}/status`);
-        if (statusRes.ok) {
-          const sd = await statusRes.json();
-          if (sd.status) setStatus(sd.status);
-        }
-        setPaying(false);
+      const data = await response.json();
+      if (response.status === 409 && /already been paid/.test(data.error || '')) {
+        await checkStatus();
         return;
       }
-
-      if (!res.ok || !data.payment_session_id) {
-        setPayError(data.error || 'Could not initiate payment. Please try again.');
-        setPaying(false);
-        return;
-      }
-
-      // 3. Open Cashfree checkout (redirect-based)
-      const mode     = process.env.NEXT_PUBLIC_CASHFREE_ENV === 'PRODUCTION' ? 'production' : 'sandbox';
-      const cashfree = window.Cashfree!({ mode });
-      const result   = await cashfree.checkout({ paymentSessionId: data.payment_session_id, redirectTarget: '_self' });
-
-      if (result.error) {
-        setPayError(result.error.message || 'Payment failed. Please try again.');
-      }
-    } catch (err: any) {
-      setPayError(err.message || 'Unexpected error. Please try again.');
+      if (!response.ok || !data.payment_session_id) throw new Error(data.error || 'Could not start payment.');
+      const mode = process.env.NEXT_PUBLIC_CASHFREE_ENV === 'PRODUCTION' ? 'production' : 'sandbox';
+      const payment = await window.Cashfree!({ mode }).checkout({ paymentSessionId: data.payment_session_id, redirectTarget: '_self' });
+      if (payment?.error) throw new Error(payment.error.message || 'Payment could not be started.');
+      await checkStatus();
+    } catch (cause) {
+      setPayError(cause instanceof Error ? cause.message : 'Payment could not be started. Please try again.');
+    } finally {
+      paymentActive.current = false;
+      setPaying(false);
     }
-    setPaying(false);
-  };
+  }
 
-  const showPayButton = status === 'AWAITING_PAYMENT';
-
-  return (
-    <div className="page">
-      {/* Header */}
-      <div style={{ borderBottom: '1px solid var(--border)', padding: '14px 20px' }}>
-        <div className="container-sm">
-          <div className="font-semibold" style={{ fontSize: '0.95rem' }}>{order.shop.name}</div>
-          <div className="text-xs text-muted">Order summary</div>
-        </div>
-      </div>
-
-      <div className="container-sm" style={{ paddingTop: 28, paddingBottom: showPayButton ? 104 : 60 }}>
-
-        {/* Order number */}
-        <div className="fade-up" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: 'var(--text-secondary)', background: 'var(--bg-muted)', padding: '4px 10px', borderRadius: 'var(--radius-sm)' }}>
-            #{order.orderNumber}
-          </div>
-          <button className="btn btn-ghost" style={{ padding: 6, color: 'var(--text-placeholder)' }} onClick={copyOrderNumber}>
-            {copied ? <CheckCircle2 size={14} color="var(--success)" /> : <Copy size={14} />}
-          </button>
-        </div>
-
-        {/* Status */}
-        <div className="fade-up delay-1" style={{ marginBottom: 24 }}>
-          <StatusBlock status={status} />
-        </div>
-
-        {/* Summary */}
-        <div className="card fade-up delay-2">
-          <div className="section-title">Order Details</div>
-          <div className="summary-row">
-            <span className="summary-label">Shop</span>
-            <span className="summary-value">{order.shop.name}</span>
-          </div>
-          <div className="summary-row">
-            <span className="summary-label">Files</span>
-            <span className="summary-value">{order.files.length} {order.files.length === 1 ? 'file' : 'files'}</span>
-          </div>
-          <div className="summary-row">
-            <span className="summary-label">Print Mode</span>
-            <span className="summary-value">{order.settings?.mode === 'COLOR' ? 'Color' : 'Black & White'}</span>
-          </div>
-          <div className="summary-row">
-            <span className="summary-label">Layout</span>
-            <span className="summary-value">{order.settings?.sides === 'DOUBLE' ? 'Double-sided' : 'Single-sided'}</span>
-          </div>
-          <div className="summary-row">
-            <span className="summary-label">Copies</span>
-            <span className="summary-value">{order.settings?.copies ?? 1}</span>
-          </div>
-          <div className="summary-row">
-            <span className="summary-label">Pages</span>
-            <span className="summary-value">{order.pageCount}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
-            <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>Total</span>
-            <span style={{ fontSize: '1.75rem', fontWeight: 700, letterSpacing: '-0.03em' }}>₹{Number(order.totalAmount).toFixed(2)}</span>
-          </div>
-        </div>
-
-        {/* File list */}
-        {order.files.length > 0 && (
-          <div className="fade-up delay-3" style={{ marginTop: 24 }}>
-            <div className="section-title">Files</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {order.files.map((f: any, i: number) => (
-                <div key={i} className="file-item">
-                  <FileText size={15} color="var(--text-secondary)" />
-                  <span className="file-item-name">{f.originalName}</span>
-                  <span className="file-item-meta">{f.pages ?? '?'} pg</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Sticky payment bar */}
-      {showPayButton && (
-        <div className="price-bar">
-          <div className="price-bar-inner" style={{ flexDirection: 'column', gap: 10 }}>
-            {/* Name input */}
-            <div style={{ width: '100%' }}>
-              <input
-                type="text"
-                placeholder="Your name (for pickup verification)"
-                value={customerName}
-                onChange={e => { setCustomerName(e.target.value); setNameSaved(false); }}
-                style={{
-                  width: '100%', padding: '10px 14px', borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--border)', background: 'var(--bg-muted)',
-                  color: 'var(--text-primary)', fontSize: '0.9rem', outline: 'none',
-                }}
-              />
-            </div>
-            {payError && (
-              <div className="flex items-center gap-2" style={{ color: 'var(--danger)', fontSize: '0.84rem', width: '100%' }}>
-                <AlertCircle size={14} /> {payError}
-              </div>
-            )}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16, width: '100%' }}>
-              <div>
-                <div className="price-amount">₹{Number(order.totalAmount).toFixed(2)}</div>
-                <div className="price-label">Total due</div>
-              </div>
-              <button
-                className="btn btn-primary btn-xl flex-1"
-                style={{ flex: 1 }}
-                onClick={handlePay}
-                disabled={paying}
-              >
-                {paying
-                  ? <><Loader2 size={15} className="spin" /> Processing…</>
-                  : <><CreditCard size={15} /> Pay via UPI / Card</>
-                }
-              </button>
-            </div>
-          </div>
-        </div>
+  const newOrderHref = `/s/${encodeURIComponent(order.shop.slug)}`;
+  const reportSubject = encodeURIComponent(`ScanItPrintIt issue for order #${order.orderNumber}`);
+  const reportBody = encodeURIComponent(`Order: #${order.orderNumber}\nShop: ${order.shop.name}\n\nWhat went wrong?\n`);
+  const reportHref = `mailto:${SUPPORT_EMAIL}?subject=${reportSubject}&body=${reportBody}`;
+  const pickupName = order.customerName || customerName.trim();
+  const summary = (
+    <section className={styles.card} aria-labelledby="summary-heading">
+      <div className={styles.cardHeader}><h2 id="summary-heading">Print summary</h2></div>
+      <dl className={styles.summary}>
+        <div><dt>Colour</dt><dd>{order.settings?.mode === 'COLOR' ? 'Colour' : 'Black & white'}</dd></div>
+        <div><dt>Paper sides</dt><dd>{order.settings?.sides === 'DOUBLE' ? 'Double-sided' : 'Single-sided'}</dd></div>
+        <div><dt>Copies</dt><dd>{order.settings?.copies ?? 1}</dd></div>
+        <div><dt>Printed pages</dt><dd>{order.pageCount}</dd></div>
+      </dl>
+      {order.files.length > 0 && (
+        <details className={styles.fileDetails} open={isPayable || undefined}>
+          <summary>{order.files.length} {order.files.length === 1 ? 'file' : 'files'} in this order</summary>
+          <ul className={styles.fileList}>{order.files.map(file => (
+            <li className={styles.fileRow} key={file.id}>
+              <span className={styles.fileIcon} aria-hidden="true"><File size={18} /></span>
+              <div className={styles.fileText}><strong title={file.originalName}>{file.originalName}</strong></div>
+            </li>
+          ))}</ul>
+        </details>
       )}
-    </div>
+    </section>
+  );
+  return (
+    <CustomerPrintFrame shop={order.shop.name} stage={isPayable || order.trialPrint ? 2 : 3} trialPrint={order.trialPrint}>
+      <section className={`${styles.hero} ${styles.checkoutHero}`} data-tone={isPayable ? 'quiet' : result.tone}>
+        <div className={styles.heroContent}>
+          <div aria-live="polite" aria-atomic="true">
+            {confirmed && <p className={styles.confirmation}>{order.trialPrint ? 'Thank you! Free trial order received' : 'Thank you! Payment received'}</p>}
+            <h1>{isPayable ? 'Review your order' : result.title}</h1>
+            <p>{isPayable ? reviewDescription : result.description}</p>
+          </div>
+          {inPrintQueue && <PrintQueueVoice key={order.id} orderId={order.id} printing={status === 'PRINTING'} />}
+        </div>
+        <span className={styles.heroStatus} key={confirmed ? (status === 'PRINTED' ? 'ready' : 'confirmed') : 'default'} data-confirmed={confirmed} aria-hidden="true">
+          {isPayable ? <CreditCard size={34} /> : <StatusIcon size={34} />}
+        </span>
+      </section>
+
+      <div className={styles.columns}>
+        {isPayable && summary}
+        <section className={`${styles.card} ${styles.paymentCard}`} data-confirmed={confirmed} aria-labelledby="payment-heading">
+          <div className={styles.cardHeader}><h2 id="payment-heading">{isPayable ? 'Payment' : 'Your order number'}</h2></div>
+          {isPayable && order.paymentPauseReason ? (
+            <p className={styles.notice}>{order.paymentPauseReason}</p>
+          ) : isPayable ? (
+            <form onSubmit={pay} className={styles.payForm}>
+              <div className={styles.total}><span>Total to pay</span><strong>{amount}</strong></div>
+              <label className={styles.nameLabel} htmlFor="pickup-name">Your name</label>
+              <input id="pickup-name" name="name" autoComplete="name" placeholder="Enter your name" value={customerName}
+                maxLength={100} required disabled={paying} aria-describedby="name-help" onChange={event => {
+                  setCustomerName(event.target.value); setPayError('');
+                }} />
+              <p id="name-help" className={styles.fieldHint}>The shop uses this name at pickup.</p>
+              {payError && <p className={styles.error} role="alert">{payError}</p>}
+              <button className={styles.primary} type="submit" disabled={paying}>
+                {paying ? <><LoaderCircle size={17} className={styles.spinner} /> Opening payment…</> :
+                  <>Pay {amount} <ArrowRight size={18} /></>}
+              </button>
+              <p className={styles.securePay}><LockKeyhole size={14} /> UPI or card via Cashfree</p>
+            </form>
+          ) : (
+            <div className={styles.pickup}>
+              <div className={styles.pickupCode}>
+                <strong>{order.orderNumber}</strong>
+                <button type="button" className={styles.iconButton} aria-label="Copy order number" onClick={copyOrderNumber}>
+                  {copied ? <Check size={19} /> : <Copy size={18} />}
+                </button>
+              </div>
+              <p aria-live="polite">{copied ? 'Order number copied' : pickupName ? `Pickup name: ${pickupName}` : order.shop.name}</p>
+              {order.trialPrint ? <p>Free trial print. No payment required.</p> : <div className={styles.total}><span>Order total</span><strong>{amount}</strong></div>}
+              <a className={`${styles.primary} ${styles.printAgain}`} href={newOrderHref}><RotateCcw size={17} aria-hidden="true" /> Print again</a>
+            </div>
+          )}
+        </section>
+        {!isPayable && summary}
+      </div>
+      {statusError && !isTerminal && (
+        <p className={styles.notice} role="status">Live status is unavailable. <button type="button" className={styles.inlineButton} onClick={checkStatus}>Check again</button></p>
+      )}
+      {isPayable && <div className={styles.checkoutFooter}>
+        <span className={styles.reference}>Order #{order.orderNumber}</span>
+        <a href={newOrderHref}><ArrowLeft size={15} aria-hidden="true" /> Start a new order</a>
+      </div>}
+      <section className={styles.orderSupport} aria-label="Order support">
+        <p>Ask the shop owner for help first. If they can’t resolve the issue, email ScanItPrintIt with your order number.</p>
+        <a href={reportHref}>Report an issue</a>
+      </section>
+    </CustomerPrintFrame>
   );
 }

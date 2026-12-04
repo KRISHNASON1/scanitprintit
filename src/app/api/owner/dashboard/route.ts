@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
+import { DAY_MS, indiaDay, indiaMidnight } from '@/lib/shop-finance';
+import { trialAccessSelect } from '@/lib/shop-trial';
 
 // ─── Auth helper (same as agent jobs route) ───────────────────────────────────
 async function getAgentAndShop(req: NextRequest) {
@@ -10,22 +12,8 @@ async function getAgentAndShop(req: NextRequest) {
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   return prisma.agent.findFirst({
     where: { tokenHash },
-    include: { shop: { include: { pricingTiers: true } } },
+    include: { shop: { include: { pricingTiers: true, trial: { select: trialAccessSelect } } } },
   });
-}
-
-// ─── IST "today" boundaries ────────────────────────────────────────────────────
-function todayIST() {
-  const now = new Date();
-  // IST = UTC+5:30
-  const offset = 5.5 * 60 * 60 * 1000;
-  const istNow = new Date(now.getTime() + offset);
-  const y = istNow.getUTCFullYear();
-  const m = istNow.getUTCMonth();
-  const d = istNow.getUTCDate();
-  const start = new Date(Date.UTC(y, m, d) - offset);       // midnight IST in UTC
-  const end   = new Date(Date.UTC(y, m, d + 1) - offset);   // next midnight IST in UTC
-  return { start, end };
 }
 
 export async function GET(req: NextRequest) {
@@ -34,52 +22,50 @@ export async function GET(req: NextRequest) {
     if (!agent) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const shopId = agent.shopId;
-    const { start, end } = todayIST();
+    const now = new Date();
+    const start = indiaMidnight(indiaDay(now))!;
+    const day = { gte: start, lt: new Date(+start + DAY_MS) };
 
     // Update last seen
     await prisma.agent.update({
       where: { id: agent.id },
-      data: { lastSeenAt: new Date(), status: 'ONLINE' },
+      data: { lastSeenAt: now, status: 'ONLINE' },
     });
 
-    // Today's orders — only show orders where payment is confirmed
-    const todayOrders = await prisma.order.findMany({
-      where: {
-        shopId,
-        createdAt: { gte: start, lt: end },
-        status: { notIn: ['DRAFT', 'AWAITING_PAYMENT', 'EXPIRED'] },
-      },
-      include: { files: { select: { originalName: true } } },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [todayOrders, printedPages, queue] = await Promise.all([
+      prisma.order.findMany({
+        where: { shopId, createdAt: day, status: { notIn: ['DRAFT', 'AWAITING_PAYMENT', 'EXPIRED'] } },
+        include: { files: { select: { originalName: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.order.aggregate({
+        where: { shopId, status: 'PRINTED', OR: [{ printedAt: day }, { printedAt: null, createdAt: day }] },
+        _sum: { pageCount: true },
+      }),
+      prisma.order.findMany({
+        where: { shopId, status: { in: ['PAID_QUEUED', 'PRINTING', 'NEEDS_ATTENTION', 'AWAITING_APPROVAL'] } },
+        include: { files: { select: { originalName: true, cloudinaryUrl: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
 
     // Revenue excludes cancelled orders
     const validOrders = todayOrders.filter(o => !o.status.startsWith('CANCELLED'));
     const totalRevenue  = validOrders.reduce((sum, o) => sum + o.totalAmount, 0);
-    const totalPages    = validOrders.reduce((sum, o) => sum + o.pageCount, 0);
     const failedCount   = todayOrders.filter(o => o.status === 'NEEDS_ATTENTION').length;
-
-    // Live queue (jobs that need action or are in-progress)
-    const queue = await prisma.order.findMany({
-      where: {
-        shopId,
-        status: { in: ['PAID_QUEUED', 'PRINTING', 'NEEDS_ATTENTION', 'AWAITING_APPROVAL'] },
-      },
-      include: { files: { select: { originalName: true, cloudinaryUrl: true } } },
-      orderBy: { createdAt: 'asc' },
-    });
 
     return NextResponse.json({
       shop: { id: agent.shop.id, name: agent.shop.name, slug: agent.shop.slug },
       today: {
         orders:      todayOrders,
         totalOrders: validOrders.length,
-        totalPages,
+        totalPages: printedPages._sum.pageCount ?? 0,
         totalRevenue,
         failedCount,
       },
       queue,
-      agent: { status: agent.status, lastSeenAt: agent.lastSeenAt },
+      agent: { status: 'ONLINE', lastSeenAt: now },
+      trial: agent.shop.trial ? { ...agent.shop.trial, serverTime: +now } : null,
       settings: {
         autoPrintEnabled:  agent.shop.autoPrintEnabled,
         simulationEnabled: agent.shop.simulationEnabled,

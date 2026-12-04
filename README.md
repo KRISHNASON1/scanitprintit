@@ -2,7 +2,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
+Use Node.js 24, then run the development server:
 
 ```bash
 npm run dev
@@ -34,3 +34,48 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Office uploads
+
+The upload API converts Word (`.doc`, `.docx`), Excel (`.xls`, `.xlsx`), and
+PowerPoint (`.ppt`, `.pptx`) to PDF before checkout. The website uses the PDF's
+page count and keeps the PDF in private Vercel Blob. The QR flow uploads files
+directly to Blob, up to 100 MB per file. The print agent gets a short-lived
+private download URL. Older orders keep their existing Cloudinary download path.
+Unclaimed Blob uploads expire automatically after one day.
+
+A fresh Vercel Sandbox fetches the private file, then disables outbound
+network access before validating or converting it. The runtime snapshot
+contains LibreOffice, Poppler, Pillow, and fonts. To rebuild it, run the following from a linked project using Node.js 24:
+
+```bash
+npx vercel env run --environment preview -- node scripts/prepare-office-snapshot.mjs
+```
+
+Connect a private Vercel Blob store to the project. For the QR upload flow, set
+`PRINT_FILE_SNAPSHOT_ID` to the printed ID in the project's Preview environment,
+redeploy, and verify real Office uploads before updating Production and
+redeploying there. The legacy multipart endpoint uses `OFFICE_SNAPSHOT_ID`.
+Rebuild the snapshot periodically to pick up LibreOffice and OS updates. The setup script does not receive customer files.
+
+## Admin payouts and billing
+
+Open `/admin` with a platform admin account. The Daily payouts tab defaults to yesterday in IST and shows rolling 24-hour collections alongside the selected calendar day. The payout amount is the stored print subtotal for verified live, printed orders. Unpaid eligible orders carry forward. Sandbox payments, test and simulated orders, and payments with refunds requiring review stay out of payout batches.
+
+Prepare a batch from the shop’s finance page, review its orders and available funds, and transfer the amount externally. Record the actual transfer date and bank reference against that batch. Use the order history to verify older payments against the configured Cashfree account before including them in a payout. Enable Cashfree’s successful refund webhook events for new refunds to appear automatically.
+
+Assign a plan and a first due date during onboarding or from the shop’s finance page. Record each ₹300 monthly, ₹2,000 annual, or ₹5,000 lifetime payment when received. Monthly and annual plans advance from the due date, including months with fewer days. Lifetime plans close the schedule after one payment.
+
+For existing databases, apply the additive SQL once before deploying the application version that uses it.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f scripts/sql/admin-finance.sql
+```
+
+## Self-service shop trials
+
+Use **Start a free 3-day trial** in the Windows Agent. Enter a shop name, an Indian mobile number and either a UPI ID or bank account for future payouts. The trial runs for 72 hours. Select a printer, scan the shop QR, upload files and tap **Print for free**. Trial jobs go straight to the shop at ₹0. No payment gateway or payment confirmation is required.
+
+At expiry, new orders pause. The agent can finish existing print jobs and the shop keeps its QR and order history. To activate paid access, assign a plan and record its first payment in **Admin → Subscriptions → Manage plan**. This page also shows the shop’s contact number and can generate a pairing code for a replacement PC.
+
+Apply `scripts/sql/shop-trials.sql` and `scripts/sql/trial-payout-details.sql` to an existing database before deploying. Configure `TRIAL_PAYOUT_KEY` as described in [the deployment guide](infra/MIGRATION.md).

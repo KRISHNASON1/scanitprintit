@@ -1,0 +1,7 @@
+.poster { display: grid; gap: 12px; justify-items: start; }
+.poster img { display: block; width: min(100%, 250px); height: auto; border: 1px solid #ecc9b9; border-radius: 10px; background: #fff8f0; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.download, .link { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; }
+.download { min-height: 40px; padding: 7px 12px; border-radius: 7px; color: #fff; background: #9e341a; }
+.download:hover { background: #792812; }
+.link { color: #863d24; text-decoration: underline; text-underline-offset: 3px; }

@@ -133,26 +133,42 @@
     .toggle-slider::before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: white; border-radius: 50%; transition: 0.2s; }
     .toggle input:checked + .toggle-slider { background: var(--accent); }
     .toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
-    input[type=text], input[type=number], select { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; color: var(--text-primary); font-family: var(--font); font-size: 13px; outline: none; width: 100%; }
-    input[type=text]:focus, select:focus { border-color: var(--accent); }
+    input[type=text], input[type=tel], input[type=number], select { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; color: var(--text-primary); font-family: var(--font); font-size: 13px; outline: none; width: 100%; }
+    input[type=text]:focus, input[type=tel]:focus, select:focus { border-color: var(--accent); }
     select option { background: var(--bg-card); }
     
     /* ── Pairing screen ── */
-    .pair-screen { flex: 1; display: flex; align-items: center; justify-content: center; }
-    .pair-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 40px; width: 360px; text-align: center; }
-    .pair-logo { height: 36px; margin-bottom: 24px; }
+    [hidden] { display: none !important; }
+    .pair-screen { flex: 1; display: flex; align-items: safe center; justify-content: center; padding: 20px; overflow-y: auto; }
+    .pair-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 28px; width: min(100%, 422px); text-align: center; }
+    .pair-logo { height: 36px; margin-bottom: 18px; }
     .pair-title { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
-    .pair-sub { font-size: 13px; color: var(--text-secondary); margin-bottom: 28px; line-height: 1.6; }
+    .pair-sub { font-size: 13px; color: var(--text-secondary); margin-bottom: 18px; line-height: 1.6; }
     .pair-input { font-size: 22px; letter-spacing: 0.3em; text-align: center; font-weight: 700; padding: 12px; }
     .pair-hint { font-size: 11px; color: var(--text-muted); margin-top: 8px; margin-bottom: 20px; }
     .btn-full { width: 100%; padding: 10px; font-size: 14px; }
     .error-msg { background: var(--danger-bg); border: 1px solid rgba(239,68,68,0.3); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 12px; color: var(--danger); margin-top: 12px; }
+    .trial-options { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+    .trial-inputs { display: grid; gap: 12px; text-align: left; margin: 16px 0; }
+    .trial-inputs label { display: grid; gap: 5px; font-weight: 600; }
+    .trial-inputs input, .trial-inputs select { min-height: 40px; }
+    .trial-inputs input:focus, .trial-inputs select:focus { border-color: #d97757; }
+    .trial-bank { display: grid; gap: 12px; }
+    .trial-hint { margin: 0; }
+    .btn-trial { color: #23150f; border-color: #d97757; background: #d97757; font-weight: 700; }
+    .btn-trial:hover { color: #23150f; background: #e58c6f; }
+    .trial-options button:disabled, .pair-card form button:disabled { opacity: .6; cursor: wait; }
+    .trial-banner { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 16px; background: var(--bg-card); border-bottom: 1px solid var(--border); border-left: 3px solid #d97757; }
+    .trial-banner p { color: var(--text-secondary); font-size: 12px; }
     
     /* ── Misc ── */
     .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .section-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
     .offline-banner { background: var(--warning-bg); border: 1px solid rgba(245,158,11,0.3); border-radius: var(--radius-sm); padding: 8px 14px; font-size: 12px; color: var(--warning); display: flex; align-items: center; gap: 8px; }
     .qr-preview { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: inline-block; }
+    .qr-preview img { display: block; width: 224px; max-width: 100%; height: auto; }
+    .agent-sign-out { text-align: left; width: 100%; }
+    #startup-toggle[hidden], #startup-settings[hidden], #btn-check-update[hidden], #store-updates-description[hidden] { display: none; }
     .filters { display: flex; gap: 10px; flex-wrap: wrap; }
     .filters input, .filters select { width: auto; }
     .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
@@ -165,12 +181,39 @@
   <div id="pair-screen" class="pair-screen" style="display:none;">
     <div class="pair-card">
       <img src="../../resources/logo.png" alt="ScanItPrintIt" class="pair-logo" onerror="this.style.display='none'">
-      <div class="pair-title">Pair this Device</div>
-      <div class="pair-sub">Generate a pairing code from your Shop Dashboard at <strong>scanitprintit.in</strong>, then enter it below.</div>
-      <input type="text" id="pair-input" class="pair-input" placeholder="000000" maxlength="6" />
-      <div class="pair-hint">Enter the 6-digit code from your dashboard</div>
-      <button class="btn btn-primary btn-full" id="pair-btn" onclick="doPair()">Pair Device</button>
-      <div id="pair-error" class="error-msg" style="display:none;"></div>
+      <form id="pair-form" onsubmit="event.preventDefault(); doPair()">
+        <h1 class="pair-title">Pair this device</h1>
+        <p class="pair-sub">Generate a code from your shop dashboard at <strong>scanitprintit.in</strong>.</p>
+        <label for="pair-input" class="pair-hint" style="display:block; margin:0 0 6px;">6-digit pairing code</label>
+        <input type="text" id="pair-input" class="pair-input" placeholder="000000" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required />
+        <button class="btn btn-primary btn-full" id="pair-btn" style="margin-top:16px;">Pair device</button>
+      </form>
+      <div id="trial-options" class="trial-options">
+        <button type="button" class="btn btn-trial btn-full" onclick="showTrialForm(true)">Start a free 3-day trial</button>
+        <button type="button" id="trial-resume" class="btn btn-full" onclick="doTrial(true)" hidden>Resume this shop on this PC</button>
+      </div>
+      <form id="trial-form" onsubmit="event.preventDefault(); doTrial()" hidden>
+        <h1 class="pair-title">Start your 3-day trial</h1>
+        <p class="pair-sub">Scan your shop QR, upload a file and print for free. No payment gateway or payment confirmation required.</p>
+        <div class="trial-inputs">
+          <label>Shop name<input type="text" id="trial-name" maxlength="100" minlength="2" autocomplete="organization" required></label>
+          <label>Mobile number<input type="tel" id="trial-phone" maxlength="28" autocomplete="tel" placeholder="+91 or 10-digit mobile number" required></label>
+          <label>Payout method<select id="trial-payout-method" onchange="showTrialPayoutMethod()" aria-describedby="trial-payout-hint">
+            <option value="upi">UPI ID</option>
+            <option value="bank">Bank account</option>
+          </select></label>
+          <label id="trial-upi-fields">UPI ID<input type="text" id="trial-upi" maxlength="100" placeholder="name@bank" autocomplete="off" required></label>
+          <div id="trial-bank-fields" class="trial-bank" hidden>
+            <label>Account holder name<input type="text" id="trial-account-holder" minlength="2" maxlength="100" autocomplete="off" required disabled></label>
+            <label>Account number<input type="text" id="trial-account-number" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" autocomplete="off" required disabled></label>
+            <label>IFSC code<input type="text" id="trial-ifsc" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxlength="11" autocomplete="off" required disabled></label>
+          </div>
+          <p class="pair-sub trial-hint" id="trial-payout-hint">Use the UPI ID or bank account where your shop will receive payouts after moving to a paid plan.</p>
+        </div>
+        <button class="btn btn-trial btn-full" id="trial-btn">Start free trial</button>
+        <button class="btn btn-full" type="button" onclick="showTrialForm(false)" style="margin-top:8px;">I have a pairing code</button>
+      </form>
+      <div id="pair-error" class="error-msg" role="alert" hidden></div>
     </div>
   </div>
 
@@ -180,6 +223,21 @@
     <div class="titlebar">
       <img src="../../resources/logo.png" alt="" class="titlebar-logo" style="height: 24px;" onerror="this.style.display='none'">
       <span class="titlebar-title" id="titlebar-shop">ScanItPrintIt Agent</span>
+    </div>
+
+    <div id="trial-banner" class="trial-banner" hidden>
+      <div><strong id="trial-countdown"></strong><p id="trial-end"></p></div>
+      <button class="btn" type="button" onclick="window.api.openTrialPlans()">View plans</button>
+    </div>
+
+    <div id="support-banner" style="display:none; align-items:center; gap:16px; padding:12px 16px; background:var(--accent-light); border-bottom:1px solid var(--accent); flex-shrink:0;">
+      <div style="flex:1;"><strong id="support-build-label">ScanItPrintIt Support</strong><div style="font-size:12px; color:var(--text-secondary);">This support app does not process customer orders.</div></div>
+      <button class="btn btn-primary" id="btn-support-print-test" onclick="navigate('settings'); printTestPage()">Print test page</button>
+    </div>
+
+    <div id="engine-banner" style="display:flex; align-items:center; gap:16px; padding:12px 16px; border-bottom:1px solid var(--border); flex-shrink:0;">
+      <div id="engine-message" style="flex:1;">Checking the print engine. Customer orders will wait until it is ready.</div>
+      <button class="btn" id="btn-engine-retry" onclick="retryRendererCheck()" disabled>Check print engine again</button>
     </div>
 
     <!-- Offline banner -->
@@ -213,7 +271,9 @@
             <span class="nav-icon">⚙️</span> Settings
           </div>
         </nav>
-        </nav>
+        <div style="padding: 8px 14px;">
+          <button id="sidebar-sign-out" class="btn agent-sign-out" onclick="doSignOut(this)">Sign out</button>
+        </div>
         <div class="sidebar-bottom" style="padding: 16px 14px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border); margin-top: auto; background: var(--bg-subtle);">
           <div style="display: flex; align-items: flex-start; gap: 8px;">
             <div class="dot" id="dot-internet" title="Internet" style="margin-top: 3px; flex-shrink: 0;"></div>
@@ -224,8 +284,8 @@
             <span class="dot-label" id="label-printer" style="line-height: 1.3; word-wrap: break-word; overflow-wrap: break-word;">Checking...</span>
           </div>
           <div style="display: flex; align-items: flex-start; gap: 8px;">
-            <div class="dot green" style="margin-top: 3px; flex-shrink: 0;"></div>
-            <span class="dot-label" style="line-height: 1.3;">Agent Running</span>
+            <div class="dot yellow" id="dot-agent" style="margin-top: 3px; flex-shrink: 0;"></div>
+            <span class="dot-label" id="label-agent" style="line-height: 1.3;">Checking print engine</span>
           </div>
         </div>
       </div>
@@ -340,9 +400,10 @@
                 <div><div class="settings-label" id="set-shop-name">—</div><div class="settings-desc" id="set-shop-url">—</div></div>
               </div>
               <div class="settings-row" style="flex-direction:column; align-items:flex-start; gap:12px;">
-                <div class="settings-label">Shop QR Code</div>
+                <div class="settings-label">Scan to print poster</div>
                 <div id="qr-preview-wrap"></div>
-                <button class="btn" onclick="downloadQr()">⬇ Download QR Code (PNG)</button>
+                <button id="qr-download" class="btn" onclick="downloadQr()">Download poster (PNG)</button>
+                <span id="qr-status" class="settings-desc" role="status"></span>
               </div>
             </div>
           </div>
@@ -352,7 +413,7 @@
             <div class="card-title">Printer Settings</div>
             <div class="settings-section">
               <div class="settings-row">
-                <div><div class="settings-label">Default Printer</div><div class="settings-desc">Overrides Windows system default</div></div>
+                <div><div class="settings-label">Default Printer</div><div class="settings-desc">Overrides Windows system default</div><button class="btn btn-sm btn-primary" id="btn-print-test" onclick="printTestPage()" style="margin-top:8px;">Print test page</button><div class="settings-desc" id="printer-test-result"></div></div>
                 <select id="printer-select" style="width:200px;" onchange="saveLocalSettings()">
                   <option value="">Use System Default</option>
                 </select>
@@ -402,12 +463,13 @@
                 <label class="toggle"><input type="checkbox" id="toggle-sound"><div class="toggle-slider"></div></label>
               </div>
               <div class="settings-row">
-                <div><div class="settings-label">🖨️ Printer Health Check</div><div class="settings-desc">Show ink/toner levels (supported printers only)</div></div>
+                <div><div class="settings-label">🖨️ Printer Health Check</div><div class="settings-desc">Refresh Windows printer status every 15 seconds. Some drivers cannot detect an unplugged cable.</div></div>
                 <label class="toggle"><input type="checkbox" id="toggle-printer-health"><div class="toggle-slider"></div></label>
               </div>
               <div class="settings-row">
                 <div><div class="settings-label">Auto-launch on Windows Startup</div><div class="settings-desc">Start the agent automatically when you log in</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-autolaunch"><div class="toggle-slider"></div></label>
+                <label class="toggle" id="startup-toggle"><input type="checkbox" id="toggle-autolaunch"><div class="toggle-slider"></div></label>
+                <button type="button" class="btn" id="startup-settings" hidden onclick="window.api.openStartupApps()">Open Windows settings</button>
               </div>
             </div>
           </div>
@@ -423,8 +485,12 @@
                 <div><div class="settings-label">Status</div></div>
                 <span id="set-conn-status" class="badge badge-success">Paired</span>
               </div>
+              <div class="settings-row">
+                <div><div class="settings-label">Support diagnostics</div><div class="settings-desc">Print errors and printer status sync automatically. Documents and passwords are excluded.</div></div>
+                <span id="diagnostic-status" class="settings-desc">Checking…</span>
+              </div>
               <div style="padding:0 4px;">
-                <button class="btn btn-danger" onclick="doUnpair()">Disconnect & Re-pair</button>
+                <button id="settings-sign-out" class="btn btn-danger" onclick="doSignOut(this)">Sign out</button>
               </div>
             </div>
           </div>
@@ -435,6 +501,7 @@
               <div class="card-title" style="margin:0;">Software Update</div>
               <button class="btn btn-sm btn-primary" id="btn-check-update" onclick="checkForUpdates()">🔍 Check for Updates</button>
             </div>
+            <p class="settings-desc" id="store-updates-description" hidden>Microsoft Store delivers updates for this app.</p>
             <div class="settings-section">
               <div class="settings-row">
                 <div><div class="settings-label">Current Version</div><div class="settings-desc" id="current-version">Loading...</div></div>
@@ -470,6 +537,8 @@ const state = {
   shopSlug: '',
   dashboardData: null,
   alertLog: [],
+  diagnosticIds: new Set(),
+  diagnosticHistory: [],
 };
 
 // ─── Status Badges ───────────────────────────────────────────────────────────
@@ -515,34 +584,177 @@ function navigate(page) {
 }
 
 // ─── Pairing ─────────────────────────────────────────────────────────────────
+let accessBusy = false;
+let trialClock = null;
+let trialTimer = null;
+
+function showTrialForm(active) {
+  if (accessBusy) return;
+  document.getElementById('pair-form').hidden = active;
+  document.getElementById('trial-options').hidden = active || document.getElementById('trial-options').dataset.support === 'true';
+  document.getElementById('trial-form').hidden = !active;
+  document.getElementById('pair-error').hidden = true;
+  if (active) showTrialPayoutMethod();
+  document.getElementById(active ? 'trial-name' : 'pair-input').focus();
+}
+
+async function submitAccess(button, pendingText, action) {
+  if (accessBusy) return;
+  accessBusy = true;
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = pendingText;
+  document.getElementById('pair-error').hidden = true;
+  try {
+    const result = await action();
+    if (!result.success) {
+      showPairError(result.error || 'Could not connect. Please try again.');
+      return;
+    }
+    if (result.trial) showTrialStatus(result.trial, Date.now());
+    await init();
+  } catch {
+    showPairError('Could not connect. Please try again.');
+  } finally {
+    accessBusy = false;
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
 async function doPair() {
   const code = document.getElementById('pair-input').value.trim();
-  if (code.length !== 6) { showPairError('Enter a 6-digit code.'); return; }
-  const btn = document.getElementById('pair-btn');
-  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
-  const result = await window.api.pair(code);
-  if (result.success) {
-    init();
-  } else {
-    showPairError(result.error || 'Pairing failed. Check the code and try again.');
-    btn.disabled = false; btn.textContent = 'Pair Device';
-  }
+  await submitAccess(document.getElementById('pair-btn'), 'Pairing…', () => window.api.pair(code));
+}
+
+async function doTrial(resume = false) {
+  const form = document.getElementById('trial-form');
+  const method = document.getElementById('trial-payout-method').value;
+  const info = resume ? { resume } : {
+    shopName: document.getElementById('trial-name').value,
+    phone: document.getElementById('trial-phone').value,
+    payout: method === 'bank' ? {
+      method,
+      accountHolder: document.getElementById('trial-account-holder').value,
+      accountNumber: document.getElementById('trial-account-number').value,
+      ifsc: document.getElementById('trial-ifsc').value,
+    } : { method, upiId: document.getElementById('trial-upi').value },
+  };
+  const button = document.getElementById(resume ? 'trial-resume' : 'trial-btn');
+  await submitAccess(button, resume ? 'Reconnecting…' : 'Starting trial…', async () => {
+    const result = await window.api.startTrial(info);
+    if (result.success && !resume) {
+      form.reset();
+      showTrialPayoutMethod();
+    }
+    return result;
+  });
+}
+
+function showTrialPayoutMethod() {
+  const useBank = document.getElementById('trial-payout-method').value === 'bank';
+  document.getElementById('trial-upi-fields').hidden = useBank;
+  document.getElementById('trial-upi').disabled = useBank;
+  const bankFields = document.getElementById('trial-bank-fields');
+  bankFields.hidden = !useBank;
+  for (const input of bankFields.querySelectorAll('input')) input.disabled = !useBank;
 }
 
 function showPairError(msg) {
   const el = document.getElementById('pair-error');
-  el.textContent = msg; el.style.display = 'block';
+  el.textContent = msg; el.hidden = false;
 }
 
-async function doUnpair() {
-  if (!confirm('Disconnect this device? You will need to re-pair.')) return;
-  const result = await window.api.unpair();
-  if (!result.success) { alert(result.error); return; }
-  document.getElementById('main-app').style.display = 'none';
-  document.getElementById('pair-screen').style.display = 'flex';
+async function doSignOut(button) {
+  if (!confirm('Sign out of this shop? This device will stop receiving orders until you pair it again or resume your trial.')) return;
+  const buttons = [document.getElementById('sidebar-sign-out'), document.getElementById('settings-sign-out')];
+  buttons.forEach(item => { item.disabled = true; });
+  button.textContent = 'Signing out…';
+  try {
+    const result = await window.api.unpair();
+    if (result.success) {
+      window.location.reload();
+      return;
+    }
+    alert(result.error);
+  } catch {
+    alert('Could not sign out. Please try again.');
+  }
+  buttons.forEach(item => { item.disabled = false; });
+  button.textContent = 'Sign out';
 }
 
 // ─── Status Bar ──────────────────────────────────────────────────────────────
+let dashboardRefreshTimer = null;
+let diagnosticRefreshTimer = null;
+async function showPairingRequired(message) {
+  clearInterval(dashboardRefreshTimer);
+  clearInterval(diagnosticRefreshTimer);
+  clearInterval(printerMonitor);
+  clearInterval(trialTimer);
+  trialTimer = trialClock = null;
+  dashboardRefreshTimer = diagnosticRefreshTimer = printerMonitor = null;
+  document.getElementById('main-app').style.display = 'none';
+  document.getElementById('pair-screen').style.display = 'flex';
+  const auth = await window.api.getAuthState();
+  document.getElementById('trial-options').dataset.support = String(auth.diagnosticsOnly);
+  document.getElementById('trial-resume').hidden = !auth.canResumeTrial;
+  showTrialForm(false);
+  showPairError(message);
+}
+
+function paintTrialCountdown() {
+  const banner = document.getElementById('trial-banner');
+  banner.hidden = !trialClock;
+  if (!trialClock) return;
+  const minutes = Math.max(0, Math.ceil((trialClock.endsAt - (Date.now() + trialClock.offset)) / 60000));
+  const days = Math.ceil(minutes / 1440);
+  const hours = Math.ceil(minutes / 60);
+  let label = 'Trial ended';
+  if (minutes > 1440) label = `Free trial · ${days} days left`;
+  else if (minutes > 60) label = `Free trial · ${hours} hours left`;
+  else if (minutes > 0) label = `Free trial · ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`;
+  document.getElementById('trial-countdown').textContent = label;
+  const end = new Date(trialClock.endsAt).toLocaleString('en-IN', {
+    day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata',
+  });
+  document.getElementById('trial-end').textContent = minutes
+    ? `Ends ${end} IST · No payment required for test prints.`
+    : 'New QR orders are paused. You can finish existing print jobs.';
+}
+
+function showTrialStatus(trial, receivedAt) {
+  const endsAt = Date.parse(trial?.endsAt);
+  trialClock = !trial?.convertedAt && Number.isFinite(endsAt) && Number.isFinite(trial?.serverTime)
+    ? { endsAt, offset: trial.serverTime - receivedAt }
+    : null;
+  paintTrialCountdown();
+}
+
+function updateRendererReadiness(result) {
+  const ready = result.status === 'ready';
+  const failed = result.status === 'failed';
+  document.getElementById('engine-banner').style.display = ready ? 'none' : 'flex';
+  document.getElementById('engine-message').textContent = failed
+    ? `Printing paused: ${result.error || 'The print engine check failed.'} Queued orders have not been claimed.`
+    : 'Checking the print engine. Customer orders will wait until it is ready.';
+  document.getElementById('btn-engine-retry').disabled = !failed;
+  document.getElementById('dot-agent').className = 'dot ' + (failed ? 'red' : ready && !result.diagnosticsOnly ? 'green' : 'yellow');
+  document.getElementById('label-agent').textContent = result.diagnosticsOnly
+    ? 'Support mode · customer orders paused'
+    : failed ? 'Printing paused · engine unavailable' : ready ? 'Order processing enabled' : 'Checking print engine';
+}
+
+async function retryRendererCheck() {
+  document.getElementById('btn-engine-retry').disabled = true;
+  try {
+    await window.api.retryRendererCheck();
+    updateRendererReadiness(await window.api.getRendererReadiness());
+  } catch (error) {
+    updateRendererReadiness({ status: 'failed', error: error.message });
+  }
+}
+
 function updateConnectivity({ online, apiReachable }) {
   state.online = online;
   const dot = document.getElementById('dot-internet');
@@ -552,11 +764,35 @@ function updateConnectivity({ online, apiReachable }) {
   document.getElementById('offline-banner').style.display = online ? 'none' : 'flex';
 }
 
+let printerRefresh = null;
+let printerMonitor = null;
+function refreshPrinterHealth() {
+  if (printerRefresh) return printerRefresh;
+  printerRefresh = (async () => {
+    let health;
+    try { health = await window.api.getPrinterHealth(); }
+    catch { health = { state: 'unknown', label: 'Printer status unavailable' }; }
+    const dot = document.getElementById('dot-printer');
+    const label = document.getElementById('label-printer');
+    // No green "connected" claim: an installed/idle driver is not a cable test.
+    dot.className = 'dot ' + (['offline', 'missing', 'error', 'paused'].includes(health.state) ? 'red' : 'yellow');
+    label.textContent = [health.printer, health.label].filter(Boolean).join(' — ');
+    label.title = health.checkedAt ? `Windows status checked ${new Date(health.checkedAt).toLocaleTimeString()}` : '';
+  })().finally(() => { printerRefresh = null; });
+  return printerRefresh;
+}
+function startPrinterMonitor() {
+  if (printerMonitor) clearInterval(printerMonitor);
+  void refreshPrinterHealth();
+  printerMonitor = setInterval(refreshPrinterHealth, 15000);
+}
+
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 async function loadDashboard() {
   try {
     const data = await window.api.getDashboard();
     state.dashboardData = data;
+    if ('trial' in data) showTrialStatus(data.trial, data._cached ? data._cachedAt : Date.now());
 
     if (data._cached) {
       const mins = Math.floor((Date.now() - data._cachedAt) / 60000);
@@ -598,6 +834,12 @@ async function loadDashboard() {
   }
 }
 
+function refreshVisibleDashboard() {
+  if (dashboardRefreshTimer && document.visibilityState === 'visible') void loadDashboard();
+}
+
+document.addEventListener('visibilitychange', refreshVisibleDashboard);
+
 function renderOrderTable(wrapperId, orders) {
   const wrap = document.getElementById(wrapperId);
   if (!orders.length) {
@@ -608,7 +850,7 @@ function renderOrderTable(wrapperId, orders) {
     const isDanger = ['NEEDS_ATTENTION'].includes(o.status);
     const isCancelled = o.status.startsWith('CANCELLED');
     const style = isCancelled ? 'text-decoration:line-through; opacity:0.5;' : '';
-    const name = o.customerName ? `<span style="font-weight:600;color:var(--text-primary);">${o.customerName}</span>` : '<span style="color:var(--text-muted);">—</span>';
+    const name = o.customerName ? `<span style="font-weight:600;color:var(--text-primary);">${escapeHtml(o.customerName)}</span>` : '<span style="color:var(--text-muted);">—</span>';
     return `<tr class="${isDanger ? 'danger-row' : ''}" style="${style}">
       <td class="primary">#${o.orderNumber}</td>
       <td>${name}</td>
@@ -629,7 +871,7 @@ function renderOrderTable(wrapperId, orders) {
 function renderQueue(jobs) {
   const el = document.getElementById('queue-list');
   const badge = document.getElementById('nav-badge-queue');
-  const active = jobs.filter(j => ['PAID_QUEUED','PRINTING','NEEDS_ATTENTION'].includes(j.status));
+  const active = jobs.filter(j => ['AWAITING_APPROVAL','PAID_QUEUED','PRINTING','NEEDS_ATTENTION'].includes(j.status));
 
   if (!active.length) {
     el.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div>Queue is empty — no pending jobs</div>';
@@ -641,25 +883,30 @@ function renderQueue(jobs) {
   el.innerHTML = active.map(j => {
     const isPrinting = j.status === 'PRINTING';
     const isFailed = j.status === 'NEEDS_ATTENTION';
+    const needsApproval = j.status === 'AWAITING_APPROVAL';
     const isSim = j.status === 'SIMULATED_PRINTED' || j.simulationEnabled;
     const dotColor = isPrinting ? 'var(--accent)' : isFailed ? 'var(--danger)' : 'var(--info)';
     const modeChip = j.settings?.mode === 'COLOR'
       ? `<span class="queue-chip chip-color">Color</span>`
       : `<span class="queue-chip chip-bw">B&W</span>`;
     const simChip = isSim ? `<span class="queue-chip chip-sim">SIM</span>` : '';
-    const customerTag = j.customerName ? `<span style="font-size:11px;color:var(--accent);font-weight:600;">👤 ${j.customerName}</span>` : '';
+    const customerTag = j.customerName ? `<span style="font-size:11px;color:var(--accent);font-weight:600;">👤 ${escapeHtml(j.customerName)}</span>` : '';
+    const failure = isFailed && state.diagnosticHistory.find(event => event.orderId === j.id && event.code === 'ATTEMPT_FAILED');
     return `<div class="queue-item ${isPrinting ? 'printing' : ''} ${isFailed ? 'failed' : ''} ${isSim ? 'simulated' : ''}">
       <div class="queue-status-dot" style="background:${dotColor};${isPrinting ? 'box-shadow:0 0 6px '+dotColor : ''}"></div>
       <div class="queue-info">
         <div class="queue-order">#${j.orderNumber} ${customerTag}</div>
-        <div class="queue-file">${j.files?.[0]?.originalName || 'Unknown file'}</div>
+        <div class="queue-file">${escapeHtml(j.files?.[0]?.originalName || 'Unknown file')}</div>
+        ${failure ? `<div class="queue-file" style="color:var(--danger);">${escapeHtml(failure.stage)}: ${escapeHtml(failure.message)}</div>` : ''}
       </div>
       <div class="queue-meta">
         ${modeChip} ${simChip}
+        ${needsApproval ? '<span class="queue-chip badge-warning">Needs approval</span>' : ''}
         <span class="queue-chip chip-bw">${j.pageCount}p × ${j.settings?.copies||1}</span>
         <span class="queue-time">${timeAgo(j.createdAt)}</span>
       </div>
       <div class="queue-actions">
+        ${needsApproval ? `<button class="btn btn-sm btn-primary" onclick="approveJob('${j.id}', this)">Approve print</button>` : ''}
         ${isFailed ? `<button class="btn btn-sm btn-primary" onclick="retryJob('${j.id}')">Retry</button>` : ''}
         ${!isPrinting ? `<button class="btn btn-sm btn-danger" onclick="cancelJob('${j.id}')">Cancel</button>` : ''}
       </div>
@@ -667,15 +914,28 @@ function renderQueue(jobs) {
   }).join('');
 }
 
+async function approveJob(id, button) {
+  button.disabled = true;
+  try {
+    const result = await window.api.approveJob(id);
+    if (!result.success) { alert(result.error); return; }
+    await loadDashboard();
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function retryJob(id) {
-  await window.api.retryJob(id);
-  addAlert(`🔄 Retry requested for job`);
+  const result = await window.api.retryJob(id);
+  if (!result.success) { alert(result.error); return; }
+  addAlert('🔄 Order requeued on the server');
   loadDashboard();
 }
 
 async function cancelJob(id) {
   if (!confirm('Cancel this print job?')) return;
-  await window.api.cancelJob(id);
+  const result = await window.api.cancelJob(id);
+  if (!result.success) { alert(result.error); return; }
   loadDashboard();
 }
 
@@ -763,13 +1023,9 @@ async function loadSettings() {
   document.getElementById('set-shop-name').textContent = auth.shopName || '—';
   document.getElementById('set-shop-url').textContent = shopUrl;
 
-  // QR preview
-  const qr = await window.api.getQrCode();
-  if (qr.success) {
-    document.getElementById('qr-preview-wrap').innerHTML = `<div class="qr-preview"><img src="${qr.dataUrl}" style="width:160px;height:160px;display:block;"></div>`;
-  }
+  void loadQrPoster();
 
-  // Printers — show connected printer in status bar too
+  // Installed printers are configuration choices, not connection checks.
   const ps = await window.api.getPrinters();
   const sel = document.getElementById('printer-select');
   sel.innerHTML = '<option value="">Use System Default</option>';
@@ -781,17 +1037,15 @@ async function loadSettings() {
     sel.appendChild(opt);
   });
 
-  // Update printer status dot + label
-  const printerDot = document.getElementById('dot-printer');
-  const printerLbl = document.getElementById('label-printer');
-  if (printers.length > 0) {
-    const activePrinter = s.selectedPrinter || printers[0];
-    printerDot.className = 'dot green';
-    printerLbl.textContent = activePrinter;
-  } else {
-    printerDot.className = 'dot red';
-    printerLbl.textContent = 'No Printer';
+  // Keep a removed selection visible instead of silently selecting another printer.
+  if (s.selectedPrinter && !printers.includes(s.selectedPrinter)) {
+    const opt = document.createElement('option');
+    opt.value = s.selectedPrinter;
+    opt.textContent = `${s.selectedPrinter} (not installed)`;
+    opt.selected = true;
+    sel.appendChild(opt);
   }
+  void refreshPrinterHealth();
 
   // Load remote settings (current pricing)
   try {
@@ -829,6 +1083,7 @@ async function saveLocalSettings() {
     selectedPrinter:      document.getElementById('printer-select').value,
     darkTheme:            document.getElementById('toggle-dark').checked,
   });
+  await refreshPrinterHealth();
   const btn = document.getElementById('btn-save-local');
   btn.textContent = '✅ Saved!';
   setTimeout(() => btn.textContent = '💾 Save', 2000);
@@ -868,18 +1123,91 @@ function playNotificationBeep() {
   } catch (e) { console.warn('Audio error:', e); }
 }
 
+async function loadQrPoster() {
+  const wrap = document.getElementById('qr-preview-wrap');
+  const status = document.getElementById('qr-status');
+  status.textContent = 'Loading poster…';
+  try {
+    const qr = await window.api.getQrCode();
+    if (!qr.success) {
+      wrap.replaceChildren();
+      status.textContent = qr.error;
+      return;
+    }
+    const preview = document.createElement('div');
+    preview.className = 'qr-preview';
+    const image = document.createElement('img');
+    image.src = qr.dataUrl;
+    image.alt = 'Scan to print poster for this shop';
+    preview.appendChild(image);
+    wrap.replaceChildren(preview);
+    status.textContent = '';
+  } catch {
+    status.textContent = 'Could not load the QR poster.';
+  }
+}
+
 async function downloadQr() {
-  await window.api.downloadQrCode();
+  const button = document.getElementById('qr-download');
+  const status = document.getElementById('qr-status');
+  button.disabled = true;
+  try {
+    const result = await window.api.downloadQrCode();
+    status.textContent = result.success ? 'Poster saved.' : result.cancelled ? '' : result.error;
+  } catch {
+    status.textContent = 'Could not save the QR poster.';
+  } finally {
+    button.disabled = false;
+  }
 }
 
 // ─── Alert Log ────────────────────────────────────────────────────────────────
-function addAlert(msg) {
-  state.alertLog.unshift({ msg, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) });
+function escapeHtml(value) {
+  const element = document.createElement('span');
+  element.textContent = String(value);
+  return element.innerHTML;
+}
+
+function addAlert(msg, timestamp) {
+  state.alertLog.unshift({ msg, time: new Date(timestamp || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) });
   if (state.alertLog.length > 50) state.alertLog.pop();
   const el = document.getElementById('alert-log');
   el.innerHTML = state.alertLog.map(a => `<div style="padding:6px 0; border-bottom:1px solid var(--border-subtle);">
-    <span style="color:var(--text-muted); font-size:10px; margin-right:8px;">${a.time}</span>${a.msg}
+    <span style="color:var(--text-muted); font-size:10px; margin-right:8px;">${a.time}</span>${escapeHtml(a.msg)}
   </div>`).join('');
+}
+
+async function refreshDiagnostics() {
+  try {
+    const status = await window.api.getDiagnosticStatus();
+    state.diagnosticHistory = [...status.history].reverse();
+    for (const event of status.history) {
+      if (state.diagnosticIds.has(event.id)) continue;
+      state.diagnosticIds.add(event.id);
+      if (event.level !== 'info' || ['ATTEMPT_COMPLETED', 'RENDER_SELF_TEST_PASSED'].includes(event.code)) {
+        addAlert(`${event.stage}: ${event.message}`, event.timestamp);
+      }
+    }
+    const label = document.getElementById('diagnostic-status');
+    if (label) label.textContent = status.localError ? 'Local storage error' : status.pending
+      ? `${status.pending} waiting to sync${status.lastError ? ' — will retry' : ''}`
+      : status.lastSyncedAt ? 'Synced to support' : 'Saved on this PC';
+  } catch { /* Older agents do not have this endpoint. */ }
+}
+
+async function printTestPage() {
+  const buttons = ['btn-print-test', 'btn-support-print-test'].map(id => document.getElementById(id));
+  const label = document.getElementById('printer-test-result');
+  if (buttons.some(button => button.disabled)) return;
+  buttons.forEach(button => { button.disabled = true; });
+  label.textContent = 'Sending one test page…';
+  try {
+    const result = await window.api.printTestPage();
+    label.textContent = result.success ? 'Windows accepted the test page. Check the printer for paper output.' : result.error;
+    addAlert(label.textContent);
+    await refreshDiagnostics();
+  } catch (error) { label.textContent = error.message; }
+  finally { buttons.forEach(button => { button.disabled = false; }); }
 }
 
 // ─── Auto-Updater ─────────────────────────────────────────────────────────────
@@ -899,7 +1227,8 @@ async function checkForUpdates() {
 }
 
 async function installUpdate() {
-  await window.api.installUpdate();
+  const result = await window.api.installUpdate();
+  if (result && !result.success) setUpdateStatus('error', result.error);
 }
 
 function setUpdateStatus(type, message) {
@@ -914,19 +1243,22 @@ function setUpdateStatus(type, message) {
 
 // ─── Real-Time Event Listeners ────────────────────────────────────────────────
 window.api.onConnectivityChange(updateConnectivity);
-window.api.onAgentEvent((data) => addAlert(data.message));
+window.api.onRendererReadiness(updateRendererReadiness);
+window.api.onAgentEvent((data) => {
+  if (data.type === 'unpaired') showPairingRequired(data.message);
+  else addAlert(data.message);
+});
 
 window.api.onNewJob((job) => {
   addAlert(`📥 New job #${job.orderNumber} arrived (${job.pageCount} pages)${job.customerName ? ' — ' + job.customerName : ''}`);
   // Play sound if enabled
   const soundEnabled = document.getElementById('toggle-sound')?.checked;
   if (soundEnabled) playNotificationBeep();
-  loadDashboard();
 });
 
 window.api.onJobStatusChange(({ orderNumber, status }) => {
   addAlert(`🔄 Job #${orderNumber} → ${status}`);
-  loadDashboard();
+  refreshVisibleDashboard();
 });
 
 // Updater events
@@ -958,8 +1290,25 @@ window.api.onUpdaterProgress((data) => {
 
 // ─── Initialise ───────────────────────────────────────────────────────────────
 async function init() {
+  let version = '';
+  try {
+    version = await window.api.getAppVersion();
+    document.getElementById('current-version').textContent = `v${version}`;
+  } catch {}
   const auth = await window.api.getAuthState();
+  document.getElementById('startup-toggle').hidden = !!auth.storePackage;
+  document.getElementById('startup-settings').hidden = !auth.storePackage;
+  document.getElementById('btn-check-update').hidden = !!auth.storePackage;
+  document.getElementById('store-updates-description').hidden = !auth.storePackage;
+  if (auth.diagnosticsOnly) {
+    document.title = `ScanItPrintIt Support v${version}`;
+    document.getElementById('support-build-label').textContent = `ScanItPrintIt Support v${version}`;
+    document.getElementById('support-banner').style.display = 'flex';
+  }
   if (!auth.paired) {
+    document.getElementById('trial-options').dataset.support = String(auth.diagnosticsOnly);
+    document.getElementById('trial-resume').hidden = !auth.canResumeTrial;
+    showTrialForm(false);
     document.getElementById('pair-screen').style.display = 'flex';
     document.getElementById('main-app').style.display = 'none';
     return;
@@ -967,6 +1316,11 @@ async function init() {
 
   document.getElementById('pair-screen').style.display = 'none';
   document.getElementById('main-app').style.display = 'flex';
+  try { updateRendererReadiness(await window.api.getRendererReadiness()); }
+  catch { updateRendererReadiness({ status: 'failed', error: 'Unable to read print engine status.' }); }
+  if (auth.diagnosticsOnly) {
+    addAlert('Support mode: automatic order printing is paused. Use Settings → Print test page to test the printer.');
+  }
 
   // Restore theme
   const s = await window.api.getSettings();
@@ -979,36 +1333,20 @@ async function init() {
   // Date display
   document.getElementById('today-date').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
+  // Local printer monitoring must keep working even when the dashboard hangs.
+  startPrinterMonitor();
   await loadDashboard();
   await loadMonthlyStats();
 
-  // Load printer status on startup
-  try {
-    const ps = await window.api.getPrinters();
-    const savedSettings = await window.api.getSettings();
-    const printers = ps.printers || [];
-    const printerDot = document.getElementById('dot-printer');
-    const printerLbl = document.getElementById('label-printer');
-    if (printers.length > 0) {
-      const activePrinter = savedSettings.selectedPrinter || printers[0];
-      printerDot.className = 'dot green';
-      // No more truncation! Let it wrap naturally.
-      printerLbl.textContent = activePrinter;
-    } else {
-      printerDot.className = 'dot red';
-      printerLbl.textContent = 'No Printer';
-    }
-  } catch {}
+  if (!(await window.api.getAuthState()).paired) return;
+  clearInterval(dashboardRefreshTimer);
+  dashboardRefreshTimer = setInterval(refreshVisibleDashboard, 60_000);
+  clearInterval(trialTimer);
+  trialTimer = setInterval(paintTrialCountdown, 30000);
+  await refreshDiagnostics();
+  clearInterval(diagnosticRefreshTimer);
+  diagnosticRefreshTimer = setInterval(refreshDiagnostics, 15000);
 
-  // Refresh dashboard every 10s
-  setInterval(loadDashboard, 10000);
-
-  // Show current version
-  try {
-    const version = await window.api.getAppVersion();
-    const vEl = document.getElementById('current-version');
-    if (vEl) vEl.textContent = `v${version}`;
-  } catch {}
 }
 
 init();

@@ -1,212 +1,273 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { Upload, FileText, Image, Trash2, ChevronRight, Loader2, AlertCircle } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { put } from '@vercel/blob/client';
+import { ArrowRight, Check, File, FileImage, LoaderCircle, LockKeyhole, Minus, Plus, Printer, Upload, X } from 'lucide-react';
+import { CustomerPrintFrame, rupees } from './CustomerPrintFrame';
+import { officeFileExtension, printFileAccept, validatePrintFile } from '@/lib/print-formats';
+import type { ShopPrintInfo } from '@/lib/shop-print-info';
+import styles from './customer-print.module.css';
 
-function getFileIcon(file: File) {
-  if (file.type.startsWith('image/')) return <Image size={16} color="var(--accent)" />;
-  return <FileText size={16} color="var(--text-secondary)" />;
+type Selection = {
+  id: string;
+  file: File;
+  percent?: number;
+  ticket?: string;
+  receipt?: string;
+  pages?: number;
+  preparedAt?: number;
+};
+
+const fileSize = (size: number) => size < 1_000_000 ? `${Math.max(1, Math.round(size / 1000))} KB` : `${(size / 1_000_000).toFixed(1)} MB`;
+const fileCount = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`;
+
+async function jsonPost<T>(url: string, body: unknown, signal: AbortSignal): Promise<T> {
+  const res = await fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw new Error(data?.error || 'Something went wrong. Please try again.');
+  return data;
 }
 
-function formatBytes(bytes: number) {
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+type UploadSlot = ({ pathname: string; uploadToken: string } | { uploadUrl: string }) & { contentType: string; ticket: string };
 
-export default function ShopUploadUI({ shop }: { shop: any }) {
-  const [files, setFiles]           = useState<File[]>([]);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [processingLabel, setProcessingLabel] = useState('');
-  const [error, setError]           = useState('');
-
-  const [printMode, setPrintMode]   = useState<'BW' | 'COLOR'>('BW');
-  const [sides, setSides]           = useState<'SINGLE' | 'DOUBLE'>('SINGLE');
-  const [copies, setCopies]         = useState(1);
-
-  const bwTier    = shop.pricingTiers?.find((t: any) => t.mode === 'BW');
-  const colorTier = shop.pricingTiers?.find((t: any) => t.mode === 'COLOR');
-  const pricePerPage = printMode === 'BW' ? (bwTier?.pricePerPage ?? 5) : (colorTier?.pricePerPage ?? 10);
-  const sideMultiplier = sides === 'DOUBLE' ? 0.6 : 1;
-
-  const addFiles = (newFiles: FileList | File[]) => {
-    setError('');
-    setFiles(prev => [...prev, ...Array.from(newFiles)]);
-  };
-
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files.length > 0) addFiles(e.dataTransfer.files);
-  }, []);
-
-  const handleProcessFiles = async () => {
-    if (!files.length) return;
-    setIsProcessing(true);
-    setError('');
-
-    const uploadedFiles = [];
-    for (const file of files) {
-      setProcessingLabel(`Uploading ${file.name}…`);
-      const formData = new FormData();
-      formData.append('file', file);
-      try {
-        const res  = await fetch('/api/upload', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (data.success) {
-          uploadedFiles.push({ originalName: file.name, cloudinaryUrl: data.url, pages: data.pages || 1, resourceType: data.resourceType });
-        } else {
-          setError(`${file.name}: ${data.error}`);
-          setIsProcessing(false);
-          return;
-        }
-      } catch {
-        setError(`Network error uploading ${file.name}`);
-        setIsProcessing(false);
-        return;
-      }
-    }
-
-    setProcessingLabel('Creating order…');
-    try {
-      const res  = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ shopId: shop.id, files: uploadedFiles, printMode, sides, copies }),
+async function uploadFile(file: File, slot: UploadSlot, signal: AbortSignal, progress: (percent: number) => void) {
+  try {
+    if ('uploadUrl' in slot) {
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(19 * 60_000)]);
+      deadline.throwIfAborted();
+      await new Promise<void>((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        const abort = () => request.abort();
+        request.open('PUT', slot.uploadUrl);
+        request.setRequestHeader('Content-Type', slot.contentType);
+        request.setRequestHeader('If-None-Match', '*');
+        request.upload.onprogress = event => {
+          if (event.lengthComputable) progress(Math.min(99, Math.floor(event.loaded * 100 / event.total)));
+        };
+        request.onload = () => request.status >= 200 && request.status < 300 ? resolve() : reject(new Error('Upload failed'));
+        request.onerror = () => reject(new Error('Upload failed'));
+        request.onabort = () => reject(deadline.reason);
+        request.onloadend = () => deadline.removeEventListener('abort', abort);
+        deadline.addEventListener('abort', abort, { once: true });
+        request.send(file);
       });
-      const data = await res.json();
-      if (data.success) window.location.href = `/o/${data.orderId}`;
-      else { setError(data.error || 'Failed to create order'); setIsProcessing(false); }
-    } catch {
-      setError('Network error. Please try again.');
-      setIsProcessing(false);
+      return;
     }
-  };
+    await put(slot.pathname, file, {
+      access: 'private', token: slot.uploadToken, contentType: slot.contentType,
+      multipart: file.size >= 8_000_000,
+      abortSignal: AbortSignal.any([signal, AbortSignal.timeout(19 * 60_000)]),
+      onUploadProgress: event => progress(Math.min(99, Math.floor(event.percentage))),
+    });
+  } catch {
+    signal.throwIfAborted();
+    throw new Error('The file could not be uploaded. Check your connection and try again.');
+  }
+}
 
-  const totalPages = files.length > 0 ? '…' : '0';
-  const hasFiles   = files.length > 0;
+export default function ShopUploadUI({ shop }: { shop: ShopPrintInfo }) {
+  const router = useRouter();
+  const [files, setFiles] = useState<Selection[]>([]);
+  const [mode, setMode] = useState<'BW' | 'COLOR'>('BW');
+  const [sides, setSides] = useState<'SINGLE' | 'DOUBLE'>('SINGLE');
+  const [copies, setCopies] = useState(1);
+  const [dragging, setDragging] = useState(false);
+  const [activity, setActivity] = useState<{ id?: string; label: string } | null>(null);
+  const [error, setError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const active = useRef<AbortController | null>(null);
+  const orderId = useRef<string | null>(null);
+  const { open, trial } = shop;
+  const trialPrint = trial === 'active' || trial === 'expired';
+  const submitLabel = trialPrint ? 'Print for free' : 'Review & pay';
+
+  function price(printMode: 'BW' | 'COLOR') {
+    const tier = shop.pricingTiers.find(t => t.mode === printMode) || shop.pricingTiers[0];
+    return tier?.pricePerPage || 5;
+  }
+
+  function addFiles(list: FileList) {
+    if (active.current || !open) return;
+    const additions: Selection[] = [];
+    const issues: string[] = [];
+    for (const file of Array.from(list)) {
+      const issue = validatePrintFile(file);
+      if (issue) issues.push(`${file.name}: ${issue}`);
+      else additions.push({ id: crypto.randomUUID(), file });
+    }
+    setError(issues.join(' '));
+    orderId.current = null;
+    setFiles(prev => [...prev, ...additions]);
+  }
+
+  function amend(id: string, update: Partial<Selection>) {
+    setFiles(prev => prev.map(item => item.id === id ? { ...item, ...update } : item));
+  }
+
+  async function submitOrder() {
+    if (!files.length || active.current || !open) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
+    const receipts: string[] = [];
+    let currentName = '';
+    setError('');
+    try {
+      for (const [index, item] of files.entries()) {
+        signal.throwIfAborted();
+        if (item.receipt && item.preparedAt && Date.now() - item.preparedAt < 35 * 60_000) {
+          receipts.push(item.receipt);
+          continue;
+        }
+        currentName = item.file.name;
+        const count = `file ${index + 1} of ${files.length}`;
+        let ticket = item.ticket;
+        if (!ticket || item.preparedAt) {
+          setActivity({ id: item.id, label: `Uploading ${count}` });
+          amend(item.id, { percent: 0 });
+          const slot = await jsonPost<UploadSlot>('/api/uploads',
+            { action: 'begin', shopId: shop.id, name: item.file.name, bytes: item.file.size }, signal);
+          await uploadFile(item.file, slot, signal, percent => amend(item.id, { percent }));
+          ticket = slot.ticket;
+          amend(item.id, { ticket });
+        }
+        setActivity({ id: item.id, label: officeFileExtension(item.file.name) ? `Converting ${count}` : `Checking ${count}` });
+        amend(item.id, { percent: 100, receipt: undefined });
+        let prepared: { receipt: string; pages: number };
+        try {
+          prepared = await jsonPost('/api/uploads', { action: 'finish', ticket }, signal);
+        } catch (cause) {
+          if (cause instanceof Error && /expired|finished uploading/.test(cause.message)) {
+            amend(item.id, { ticket: undefined, percent: undefined });
+          }
+          throw cause;
+        }
+        receipts.push(prepared.receipt);
+        amend(item.id, { ...prepared, preparedAt: Date.now() });
+      }
+      currentName = '';
+      setActivity({ label: trialPrint ? 'Sending to the shop' : 'Preparing your review' });
+      orderId.current ??= crypto.randomUUID();
+      const result = await jsonPost<{ orderId: string }>('/api/orders', {
+        orderId: orderId.current, shopId: shop.id, receipts, printMode: mode, sides, copies,
+      }, signal);
+      router.push(`/o/${result.orderId}`);
+    } catch (cause) {
+      if (signal.aborted) setError(`Upload stopped. Choose ${submitLabel} to continue.`);
+      else setError(`${currentName ? currentName + ': ' : ''}${cause instanceof Error ? cause.message : 'Please try again.'}`);
+    } finally {
+      active.current = null;
+      setActivity(null);
+    }
+  }
+
+  const busy = !!activity;
+  const count = fileCount(files.length);
+  const selectedPrice = price(mode);
 
   return (
-    <div className="page" style={{ paddingBottom: hasFiles ? 96 : 0 }}>
-      {/* Header */}
-      <div style={{ borderBottom: '1px solid var(--border)', padding: '14px 20px' }}>
-        <div className="container-sm">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div>
-              <div className="font-semibold" style={{ fontSize: '0.95rem' }}>{shop.name}</div>
-              <div className="text-xs text-muted">Instant printing service</div>
-            </div>
-            <div className="badge badge-green">Open</div>
-          </div>
+    <CustomerPrintFrame shop={shop.name} stage={1} trialPrint={trialPrint}>
+      <section className={styles.hero}>
+        <div className={styles.heroContent}>
+          <h1>{trialPrint ? 'Free trial print' : 'Print your files'}</h1>
+          <p>{trialPrint ? 'Upload your files and send them to the shop’s printer. No payment required.' : 'Add your documents, choose how to print, and pay from your phone.'}</p>
         </div>
-      </div>
+        <div aria-hidden="true" className={styles.paperArt}><i /><i /><i><Printer size={34} strokeWidth={1.5} /></i></div>
+      </section>
 
-      <div className="container-sm" style={{ paddingTop: 28, paddingBottom: 24 }}>
-        {/* Drop Zone */}
-        <div className="fade-up">
-          <div
-            className={`dropzone ${isDragging ? 'dragging' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={handleDrop}
-            onClick={() => document.getElementById('fileInput')?.click()}
-          >
-            <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--bg-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Upload size={22} color="var(--text-secondary)" />
-            </div>
-            <div>
-              <p className="font-medium" style={{ fontSize: '0.95rem' }}>Tap to select files</p>
-              <p className="text-sm text-muted mt-2">PDF, DOCX, PPTX, JPG, PNG — up to 50 MB</p>
-            </div>
-            <input type="file" id="fileInput" multiple accept=".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.png,.webp" style={{ display: 'none' }} onChange={(e) => e.target.files && addFiles(e.target.files)} />
+      <div className={styles.columns}>
+        <section className={styles.card} aria-labelledby="files-heading">
+          <div className={styles.cardHeader}>
+            <h2 id="files-heading">Your files</h2>
+            {files.length > 0 && <span className={styles.count}>{count} added</span>}
           </div>
-        </div>
-
-        {/* Error */}
-        {error && (
-          <div className="flex items-center gap-2 mt-4" style={{ color: 'var(--danger)', fontSize: '0.875rem', padding: '10px 14px', background: 'var(--danger-bg)', borderRadius: 'var(--radius-md)' }}>
-            <AlertCircle size={15} /> {error}
-          </div>
-        )}
-
-        {/* File List */}
-        {hasFiles && (
-          <div className="fade-up delay-1" style={{ marginTop: 24 }}>
-            <div className="section-title">{files.length} {files.length === 1 ? 'File' : 'Files'} selected</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {files.map((file, idx) => (
-                <div key={idx} className="file-item">
-                  {getFileIcon(file)}
-                  <span className="file-item-name">{file.name}</span>
-                  <span className="file-item-meta">{formatBytes(file.size)}</span>
-                  <button
-                    className="btn btn-ghost"
-                    style={{ padding: '4px', color: 'var(--text-placeholder)' }}
-                    onClick={(e) => { e.stopPropagation(); setFiles(prev => prev.filter((_, i) => i !== idx)); }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            {/* Print Settings */}
-            <div className="card" style={{ marginTop: 24 }}>
-              <div className="section-title">Print Settings</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div className="field">
-                  <label className="label">Color Mode</label>
-                  <div className="segment">
-                    <button className={`segment-btn ${printMode === 'BW' ? 'active' : ''}`} onClick={() => setPrintMode('BW')}>
-                      B&W — ₹{bwTier?.pricePerPage ?? 5}/pg
-                    </button>
-                    <button className={`segment-btn ${printMode === 'COLOR' ? 'active' : ''}`} onClick={() => setPrintMode('COLOR')}>
-                      Color — ₹{colorTier?.pricePerPage ?? 10}/pg
-                    </button>
-                  </div>
-                </div>
-
-                <div className="field">
-                  <label className="label">Layout</label>
-                  <div className="segment">
-                    <button className={`segment-btn ${sides === 'SINGLE' ? 'active' : ''}`} onClick={() => setSides('SINGLE')}>Single-sided</button>
-                    <button className={`segment-btn ${sides === 'DOUBLE' ? 'active' : ''}`} onClick={() => setSides('DOUBLE')}>Double-sided</button>
-                  </div>
-                </div>
-
-                <div className="field">
-                  <label className="label">Copies</label>
-                  <div className="counter">
-                    <button className="counter-btn" onClick={() => setCopies(Math.max(1, copies - 1))}>−</button>
-                    <span className="counter-value">{copies}</span>
-                    <button className="counter-btn" onClick={() => setCopies(copies + 1)}>+</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Sticky price bar */}
-      {hasFiles && (
-        <div className="price-bar">
-          <div className="price-bar-inner">
-            <div>
-              <div className="price-amount">₹{(pricePerPage * sideMultiplier * copies).toFixed(2)}<span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 400 }}>/page</span></div>
-              <div className="price-label">{copies} cop{copies === 1 ? 'y' : 'ies'} · {sides === 'DOUBLE' ? 'Double-sided' : 'Single-sided'}</div>
-            </div>
-            <button
-              className="btn btn-primary btn-xl"
-              style={{ flex: 1, maxWidth: 200 }}
-              disabled={isProcessing}
-              onClick={handleProcessFiles}
-            >
-              {isProcessing ? <><Loader2 size={15} className="spin" /> {processingLabel}</> : <>Continue <ChevronRight size={15} /></>}
+          {!open && <div className={styles.notice}>{trial === 'expired' ? 'This shop’s free trial has ended.' : 'This shop is not accepting orders right now.'}</div>}
+          <div className={styles.dropzone} data-dragging={dragging}
+            onDragOver={event => { event.preventDefault(); if (!busy && open) setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => { event.preventDefault(); setDragging(false); addFiles(event.dataTransfer.files); }}>
+            <Upload size={23} strokeWidth={1.8} className={styles.uploadIcon} aria-hidden="true" />
+            <button type="button" className={styles.chooseButton} disabled={!open || busy} onClick={() => fileInput.current?.click()}>
+              {files.length ? 'Add more files' : 'Choose files'}
             </button>
+            <p className={styles.dropHelp}>or drop files here · up to <strong>100 MB each</strong></p>
+            <input ref={fileInput} type="file" multiple accept={printFileAccept} hidden aria-label="Choose print files" onChange={event => {
+              if (event.target.files) addFiles(event.target.files);
+              event.target.value = '';
+            }} />
           </div>
+          <p className={styles.formats}>PDF, Word, Excel, PowerPoint, JPG, PNG and WebP</p>
+          {files.length > 0 && (
+            <ul className={styles.fileList}>
+              {files.map(item => (
+                <li key={item.id} className={styles.fileRow} data-selected={activity?.id !== item.id || !!item.receipt}>
+                  <span className={styles.fileIcon} aria-hidden="true">{item.file.type.startsWith('image/') ? <FileImage size={18} /> : <File size={18} />}</span>
+                  <div className={styles.fileText}>
+                    <strong title={item.file.name}>{item.file.name}</strong>
+                    <small>{fileSize(item.file.size)}{item.pages ? ` · ${item.pages} ${item.pages === 1 ? 'page' : 'pages'}` : ''}</small>
+                    {activity?.id === item.id && item.percent !== undefined && (
+                      <progress aria-label={`Upload progress for ${item.file.name}`} max={100} value={item.percent} />
+                    )}
+                  </div>
+                  {(activity?.id !== item.id || item.receipt) && (
+                    <span className={styles.fileReady}><Check size={15} aria-hidden="true" />{item.receipt ? 'Uploaded' : 'Added'}</span>
+                  )}
+                  <button type="button" className={styles.iconButton} aria-label={`Remove ${item.file.name}`} disabled={busy}
+                    onClick={() => { orderId.current = null; setFiles(prev => prev.filter(file => file.id !== item.id)); setError(''); }}><X size={17} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && <p role="alert" className={styles.error}>{error}</p>}
+        </section>
+
+        <section className={styles.card} aria-labelledby="settings-heading">
+          <div className={styles.cardHeader}><h2 id="settings-heading">Print settings</h2></div>
+          <fieldset className={styles.options} disabled={busy || !open}>
+            <legend>Colour</legend>
+            <div>
+              <label><input type="radio" name="mode" checked={mode === 'BW'} onChange={() => { orderId.current = null; setMode('BW'); }} />
+                <span>Black & white{!trialPrint && <small>{rupees.format(price('BW'))} / page</small>}</span></label>
+              <label><input type="radio" name="mode" checked={mode === 'COLOR'} onChange={() => { orderId.current = null; setMode('COLOR'); }} />
+                <span>Colour{!trialPrint && <small>{rupees.format(price('COLOR'))} / page</small>}</span></label>
+            </div>
+          </fieldset>
+          <fieldset className={styles.options} disabled={busy || !open}>
+            <legend>Paper sides</legend>
+            <div>
+              <label><input type="radio" name="sides" checked={sides === 'SINGLE'} onChange={() => { orderId.current = null; setSides('SINGLE'); }} /><span>Single-sided</span></label>
+              <label><input type="radio" name="sides" checked={sides === 'DOUBLE'} onChange={() => { orderId.current = null; setSides('DOUBLE'); }} /><span>Double-sided</span></label>
+            </div>
+          </fieldset>
+          <div className={styles.copyRow}>
+            <div><strong>Copies</strong><small>Of each file</small></div>
+            <div className={styles.counter}>
+              <button type="button" className={styles.iconButton} disabled={copies === 1 || busy || !open} aria-label="Remove one copy"
+                onClick={() => { orderId.current = null; setCopies(n => Math.max(1, n - 1)); }}><Minus size={17} /></button>
+              <output aria-label="Copies">{copies}</output>
+              <button type="button" className={styles.iconButton} disabled={busy || !open} aria-label="Add one copy"
+                onClick={() => { orderId.current = null; setCopies(n => n + 1); }}><Plus size={17} /></button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div className={styles.actionBar}>
+        <div aria-live="polite">
+          <strong>{activity?.label || (files.length ? count : 'Choose files to continue')}</strong>
+          <small>{activity ? 'Keep this page open' : trialPrint ? 'For testing only' : `${rupees.format(selectedPrice)} per page · Total shown at review`}</small>
         </div>
-      )}
-    </div>
+        <div className={styles.actionButtons}>
+          {busy && <button className={styles.textButton} type="button" onClick={() => active.current?.abort()}>Stop</button>}
+          <button type="button" className={styles.primary} disabled={!files.length || busy || !open} onClick={submitOrder}>
+            {busy ? <><LoaderCircle size={17} className={styles.spinner} /> Working…</> : <>{submitLabel} <ArrowRight size={19} /></>}
+          </button>
+        </div>
+      </div>
+      <p className={styles.privacy}><LockKeyhole size={14} /> Files are stored privately for this print order.</p>
+    </CustomerPrintFrame>
   );
 }
