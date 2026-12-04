@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   async redirects() {
     const releases = 'https://github.com/prince-yadav810/scanitprintit/releases/download';
-    const devInstaller = releases + '/dev-agent-1.1.15/ScanItPrintIt-Agent-Dev-Setup-1.1.15.exe';
+    const devInstaller = releases + '/dev-agent-1.1.16/ScanItPrintIt-Agent-Dev-Setup-1.1.16.exe';
     return [
       { source: '/download/windows', destination: 'https://apps.microsoft.com/detail/9P2PV7V9S1TF', permanent: false },
       { source: '/ScanItPrintIt-Agent-Setup.exe', destination: devInstaller, permanent: false },

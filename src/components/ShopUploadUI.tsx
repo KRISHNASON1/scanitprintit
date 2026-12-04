@@ -6,16 +6,9 @@ import { put } from '@vercel/blob/client';
 import { ArrowRight, Check, File, FileImage, LoaderCircle, LockKeyhole, Minus, Plus, Printer, Upload, X } from 'lucide-react';
 import { CustomerPrintFrame, rupees } from './CustomerPrintFrame';
 import { officeFileExtension, printFileAccept, validatePrintFile } from '@/lib/print-formats';
-import type { trialState } from '@/lib/shop-trial';
+import type { ShopPrintInfo } from '@/lib/shop-print-info';
 import styles from './customer-print.module.css';
 
-type Shop = {
-  id: string;
-  name: string;
-  open: boolean;
-  trial: ReturnType<typeof trialState>;
-  pricingTiers: { mode: string; pricePerPage: number }[];
-};
 type Selection = {
   id: string;
   file: File;
@@ -75,7 +68,7 @@ async function uploadFile(file: File, slot: UploadSlot, signal: AbortSignal, pro
   }
 }
 
-export default function ShopUploadUI({ shop }: { shop: Shop }) {
+export default function ShopUploadUI({ shop }: { shop: ShopPrintInfo }) {
   const router = useRouter();
   const [files, setFiles] = useState<Selection[]>([]);
   const [mode, setMode] = useState<'BW' | 'COLOR'>('BW');
