@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { readPrintUpload, type PreparedPrint } from '@/lib/print-upload-ticket';
-import { shopAcceptsOrders, shopOrderAccessSelect, shopOrderClosedMessage, trialState } from '@/lib/shop-trial';
+import { shopAcceptsOrders, shopOrderAccessSelect, shopOrderClosedMessage, trialPrintLimit, trialPrintsUsed, trialState } from '@/lib/shop-trial';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
@@ -55,22 +56,35 @@ export async function POST(request: Request) {
     // Use the existing print queue so installed agents can process trial jobs.
     const status = trialPrint ? (shop.autoPrintEnabled ? 'PAID_QUEUED' : 'AWAITING_APPROVAL') : 'AWAITING_PAYMENT';
 
-    const order = await prisma.order.create({
-      data: {
-        id: orderId, orderNumber: randomBytes(4).toString('hex').toUpperCase(),
-        shopId, status, pageCount, printSubtotal: totalAmount, totalAmount,
-        settings: { mode, sides: layout, copies, ...(trialPrint ? { trialPrint } : {}) },
-        files: { create: ready.map(file => ({
-          id: file.id, originalName: file.originalName, cloudinaryUrl: file.storage,
-          expiresAt: new Date(file.expiresAt),
-        })) },
-      },
-    }).catch(async (cause: unknown) => {
+    const data = {
+      id: orderId, orderNumber: randomBytes(4).toString('hex').toUpperCase(),
+      shopId, status, pageCount, printSubtotal: totalAmount, totalAmount,
+      settings: { mode, sides: layout, copies, ...(trialPrint ? { trialPrint } : {}) },
+      files: { create: ready.map(file => ({
+        id: file.id, originalName: file.originalName, cloudinaryUrl: file.storage,
+        expiresAt: new Date(file.expiresAt),
+      })) },
+    } satisfies Prisma.OrderUncheckedCreateInput;
+    const printLimit = trialPrint && shop.trial ? trialPrintLimit(shop.trial) : null;
+
+    const created = await (printLimit === null
+      ? prisma.order.create({ data }).then(order => ({ order }))
+      : prisma.$transaction(async tx => {
+        // Serialize trial orders per shop so concurrent uploads cannot exceed the page limit.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${shopId}, 0))::text`;
+        const used = await trialPrintsUsed(shopId, tx);
+        if (used + pageCount > printLimit) return { used };
+        return { order: await tx.order.create({ data }) };
+      })
+    ).catch(async (cause: unknown) => {
       if (!cause || typeof cause !== 'object' || !('code' in cause) || cause.code !== 'P2002') throw cause;
-      return findPrevious();
+      return { order: await findPrevious() };
     });
 
-    return order ? respond(order) : error('These files were already used in another order. Add them again to start a new one.', 409);
+    if ('used' in created && created.used !== undefined) {
+      return error(`Free trial print limit reached (${Math.min(created.used, printLimit!)} of ${printLimit} prints used).`, 409);
+    }
+    return created.order ? respond(created.order) : error('These files were already used in another order. Add them again to start a new one.', 409);
   } catch (cause) {
     console.error('Order creation failed', { errorType: cause instanceof Error ? cause.name : undefined });
     return error('The order could not be created. Please try again.', 500);

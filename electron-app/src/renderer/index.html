@@ -9,307 +9,636 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    /* Palette follows the website (src/app/globals.css): warm neutrals, orange accent. */
     :root {
-      --bg: #0f0f10; --bg-card: #18181b; --bg-subtle: #1f1f23; --bg-hover: #27272a;
-      --border: #2a2a2e; --border-subtle: #222225;
-      --accent: #6366f1; --accent-light: rgba(99,102,241,0.15);
-      --success: #22c55e; --success-bg: rgba(34,197,94,0.1);
-      --warning: #f59e0b; --warning-bg: rgba(245,158,11,0.1);
-      --danger: #ef4444; --danger-bg: rgba(239,68,68,0.1);
-      --info: #38bdf8; --info-bg: rgba(56,189,248,0.1);
-      --purple: #a78bfa; --purple-bg: rgba(167,139,250,0.1);
-      --text-primary: #f4f4f5; --text-secondary: #a1a1aa; --text-muted: #52525b;
-      --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      --radius: 10px; --radius-sm: 6px;
+      color-scheme: light;
+      --bg: #f7f7f5; --bg-card: #ffffff; --bg-subtle: #f7f7f5; --bg-muted: #f0f0ec; --bg-hover: #ebebea;
+      --rail: #f3f0ea; --field: #ffffff;
+      --border: #e5e3de; --border-subtle: #eeece8; --border-strong: #ccc9c3;
+      --text-primary: #1a1915; --text-secondary: #6b6864; --text-muted: #8c8882;
+      --accent: #d97757; --accent-hover: #c56a4a; --accent-light: rgba(217,119,87,.12); --accent-ring: rgba(217,119,87,.28);
+      --accent-strong: #ad4f2e; --on-accent: #ffffff;
+      --success: #2e7d32; --success-bg: #f0f7f0; --success-line: rgba(46,125,50,.28);
+      --warning: #b54700; --warning-bg: #fff8f0; --warning-line: rgba(230,81,0,.28);
+      --danger: #c62828; --danger-bg: #fff0f0; --danger-line: rgba(198,40,40,.28);
+      --info: #1565c0; --info-bg: #f0f4ff; --amber: #e3a008;
+      --purple: #6a4bbf; --purple-bg: #f4f0ff;
+      --backdrop: rgba(26,25,21,.38);
+      --shadow-sm: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+      --shadow-md: 0 4px 12px rgba(0,0,0,.08), 0 2px 4px rgba(0,0,0,.04);
+      --shadow-lg: 0 24px 60px rgba(26,25,21,.16), 0 4px 12px rgba(26,25,21,.06);
+      --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --radius: 12px; --radius-sm: 8px;
     }
-    body.light-theme {
-      --bg: #f8f8fa; --bg-card: #ffffff; --bg-subtle: #f0f0f4; --bg-hover: #e8e8f0;
-      --border: #e2e2e8; --border-subtle: #ebebf0;
-      --text-primary: #18181b; --text-secondary: #52525b; --text-muted: #a1a1aa;
+    body.dark-theme {
+      color-scheme: dark;
+      --bg: #1a1915; --bg-card: #23221e; --bg-subtle: #2a2925; --bg-muted: #302f2a; --bg-hover: #35342f;
+      --rail: #161511; --field: #2a2925;
+      --border: #3a3833; --border-subtle: #2f2e29; --border-strong: #4d4b45;
+      --text-primary: #f2f0eb; --text-secondary: #b5b0a8; --text-muted: #8a857d;
+      --accent: #d97757; --accent-hover: #e38c6e; --accent-light: rgba(217,119,87,.16); --accent-ring: rgba(217,119,87,.32);
+      --accent-strong: #ee9d80;
+      --success: #66bb6a; --success-bg: rgba(102,187,106,.12); --success-line: rgba(102,187,106,.3);
+      --warning: #ffa04d; --warning-bg: rgba(255,160,77,.12); --warning-line: rgba(255,160,77,.3);
+      --danger: #ef6b67; --danger-bg: rgba(239,107,103,.12); --danger-line: rgba(239,107,103,.3);
+      --info: #6fb0f2; --info-bg: rgba(111,176,242,.12); --amber: #f2b544;
+      --purple: #b9a3ec; --purple-bg: rgba(185,163,236,.12);
+      --backdrop: rgba(0,0,0,.55);
+      --shadow-sm: 0 1px 2px rgba(0,0,0,.3);
+      --shadow-md: 0 4px 12px rgba(0,0,0,.35);
+      --shadow-lg: 0 30px 80px rgba(0,0,0,.55);
     }
     body { font-family: var(--font); background: var(--bg); color: var(--text-primary); font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow: hidden; height: 100vh; }
-    ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-    
+    ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+    ::-webkit-scrollbar-thumb:hover { background-color: var(--border-strong); }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
     /* ── Layout ── */
     #app { display: flex; height: 100vh; flex-direction: column; }
-    .titlebar { height: 38px; background: var(--bg-card); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 16px; gap: 8px; -webkit-app-region: drag; flex-shrink: 0; }
-    .titlebar-logo { height: 18px; -webkit-app-region: no-drag; }
-    .titlebar-title { font-size: 12px; font-weight: 500; color: var(--text-secondary); flex: 1; }
-    .status-dots { display: flex; gap: 6px; align-items: center; -webkit-app-region: no-drag; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; position: relative; }
-    .dot.green { background: var(--success); box-shadow: 0 0 6px var(--success); }
-    .dot.red { background: var(--danger); }
-    .dot.yellow { background: var(--warning); box-shadow: 0 0 6px var(--warning); }
-    .dot-label { font-size: 11px; color: var(--text-secondary); }
-    .separator { width: 1px; height: 14px; background: var(--border); margin: 0 4px; }
-    
+    .layout { display: flex; flex: 1; min-height: 0; }
+
+    /* ── Banners ── */
+    .app-banner { display: flex; align-items: center; gap: 14px; padding: 10px 18px; flex-shrink: 0; background: var(--bg-card); border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text-secondary); }
+    .app-banner strong { color: var(--text-primary); }
+    .app-banner > div { flex: 1; min-width: 0; }
+    .app-banner.accent { background: var(--accent-light); border-bottom-color: var(--accent-ring); }
+    .app-banner.warn { background: var(--warning-bg); border-bottom-color: var(--warning-line); color: var(--warning); }
+    /* ── Top bar: shop, agent status, trial, sync ── */
+    .app-header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; flex: none; background: var(--bg-card); border-bottom: 1px solid var(--border); min-height: 66px; }
+    .ah-shop { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .ah-logo { width: 38px; height: 38px; border-radius: 10px; flex: none; }
+    .ah-shop-text { min-width: 0; }
+    .ah-shop-text strong { display: block; font-size: 16px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+    .ah-shop-text > span { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+    #ah-shop-id { font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace; font-size: 11.5px; letter-spacing: .02em; text-transform: uppercase; }
+    .link-btn { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--accent-strong); cursor: pointer; }
+    .link-btn:hover { text-decoration: underline; }
+    .ah-pill { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 30px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--bg-muted); color: var(--text-secondary); flex: none; }
+    .ah-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
+    .ah-pill.online { background: var(--success-bg); color: var(--success); } .ah-pill.online i { background: var(--success); box-shadow: 0 0 0 3px var(--success-line); }
+    .ah-pill.offline { background: var(--danger-bg); color: var(--danger); } .ah-pill.offline i { background: var(--danger); }
+    .ah-trial { display: flex; align-items: center; gap: 18px; padding: 7px 8px 7px 16px; border-radius: 12px; background: var(--accent-light); border: 1px solid var(--accent-ring); flex: none; }
+    .ah-meter { display: grid; gap: 1px; min-width: 104px; }
+    .ah-meter span { font-size: 11px; color: var(--text-secondary); }
+    .ah-meter strong { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; }
+    .ah-bar { height: 4px; border-radius: 4px; background: var(--accent-ring); overflow: hidden; margin-top: 3px; }
+    .ah-bar > div { height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .4s; }
+    .ah-meter.low strong { color: var(--danger); } .ah-meter.low .ah-bar > div { background: var(--danger); }
+    .ah-upgrade { min-height: 36px; padding: 0 16px; }
+    .ah-sync { margin-left: auto; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    .ah-sync b { color: var(--text-secondary); font-weight: 600; }
+    .ah-sync-btn { min-height: 36px; flex: none; }
+    .ah-sync-btn.spin .icon { animation: spin .8s linear infinite; }
+    @media (max-width: 1180px) { .ah-sync { display: none; } .ah-sync-btn { margin-left: auto; } }
+    @media (max-width: 1000px) { .ah-shop-text strong { max-width: 150px; } .ah-meter { min-width: 84px; } .ah-trial { gap: 12px; } .ah-pill span { display: none; } .ah-pill { padding: 0 10px; } }
+    .offline-banner { background: var(--warning-bg); border: 1px solid var(--warning-line); border-radius: var(--radius-sm); padding: 9px 14px; font-size: 12.5px; color: var(--warning); display: flex; align-items: center; gap: 8px; }
+
     /* ── Sidebar ── */
-    .layout { display: flex; flex: 1; overflow: hidden; }
-    .sidebar { width: 200px; background: var(--bg-card); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 12px 0; flex-shrink: 0; }
-    .sidebar-shop { padding: 0 14px 12px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
-    .sidebar-shop-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 4px; }
-    .sidebar-shop-name { font-weight: 600; font-size: 13px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 14px; margin: 1px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; color: var(--text-secondary); transition: all 0.15s; }
+    .sidebar { width: 228px; background: var(--rail); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; }
+    .sidebar nav { display: grid; gap: 2px; padding: 14px 10px 4px; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text-secondary); transition: background .15s, color .15s; user-select: none; }
     .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
-    .nav-item.active { background: var(--accent-light); color: var(--accent); font-weight: 500; }
-    .nav-icon { font-size: 15px; width: 18px; text-align: center; }
-    .nav-badge { margin-left: auto; background: var(--danger); color: white; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 20px; }
-    .sidebar-bottom { margin-top: auto; padding: 8px; }
-    
+    .nav-item.active { background: var(--bg-card); color: var(--text-primary); box-shadow: var(--shadow-sm); }
+    .nav-item.active .icon { color: var(--accent); }
+    .nav-badge { margin-left: auto; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 20px; }
+    #nav-badge-failed { background: var(--danger); }
+    .sidebar-status { margin-top: auto; padding: 10px 18px 14px; display: grid; gap: 9px; border-top: 1px solid var(--border); }
+    .status-head { display: flex; align-items: center; justify-content: space-between; margin-right: -6px; }
+    .status-head span { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+
+    /* ── Printer slots popup ── */
+    .modal { position: fixed; inset: 0; z-index: 40; display: flex; align-items: safe center; justify-content: center; padding: 24px; overflow-y: auto; background: var(--backdrop); backdrop-filter: blur(3px); }
+    .modal-card { width: min(100%, 760px); background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg); overflow: hidden; }
+    .pm-head { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--border); }
+    .pm-title { flex: 1; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+    .pm-title h2 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+    .pm-title span { color: var(--text-secondary); font-size: 13px; }
+    .pm-ready { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--warning); white-space: nowrap; }
+    .pm-ready.ok { color: var(--success); }
+    .pm-bar { width: 90px; height: 6px; border-radius: 6px; background: var(--bg-muted); overflow: hidden; }
+    .pm-bar > div { height: 100%; width: 0; background: var(--amber); border-radius: 6px; transition: width .3s; }
+    .pm-ready.ok .pm-bar > div { background: var(--success); }
+    .pm-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.3fr) 38px 38px; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--border-subtle); }
+    .pm-row.needs { background: var(--warning-bg); }
+    .pm-row.needs select { border-color: var(--amber); }
+    .pm-row .icon-btn { width: 38px; height: 38px; }
+    .pm-row select { min-height: 40px; }
+    .pm-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--bg-muted); color: var(--text-primary); }
+    .pm-icon.color { background: var(--accent-light); color: var(--accent-strong); }
+    .pm-icon .icon { width: 20px; height: 20px; }
+    .pm-name { min-width: 0; }
+    .pm-name strong { display: block; font-size: 14px; }
+    .pm-name span { display: block; font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pm-name span.ok { color: var(--success); } .pm-name span.warn { color: var(--warning); } .pm-name span.bad { color: var(--danger); }
+    .pm-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 20px; }
+    .pm-foot span { font-size: 13px; color: var(--text-secondary); }
+    .pm-foot .btn { min-height: 38px; padding: 0 18px; }
+    .spin .icon { animation: spin .8s linear infinite; }
+    .status-line { display: flex; align-items: flex-start; gap: 9px; }
+    .status-line .dot { margin-top: 4px; flex-shrink: 0; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); position: relative; }
+    .dot.green { background: var(--success); box-shadow: 0 0 0 3px var(--success-bg); }
+    .dot.red { background: var(--danger); box-shadow: 0 0 0 3px var(--danger-bg); }
+    .dot.yellow { background: var(--amber); box-shadow: 0 0 0 3px var(--warning-bg); }
+    .dot-label { font-size: 11.5px; color: var(--text-secondary); line-height: 1.35; overflow-wrap: anywhere; }
+    .sidebar-foot { padding: 0 12px 14px; }
+    .btn.agent-sign-out { width: 100%; justify-content: flex-start; }
+
     /* ── Main Content ── */
-    .main { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+    .main { flex: 1; min-width: 0; overflow-y: auto; padding: 26px 30px 36px; display: flex; flex-direction: column; gap: 18px; }
     .page { display: none; } .page.active { display: contents; }
-    
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+    .page-head h1 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+    .page-head p { color: var(--text-secondary); font-size: 13px; margin-top: 3px; }
+
     /* ── Cards ── */
-    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
-    .card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-weight: 600; margin-bottom: 12px; }
-    .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-    .stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; position: relative; overflow: hidden; }
-    .stat-card.danger { border-color: var(--danger); background: linear-gradient(135deg, var(--danger-bg), var(--bg-card)); }
-    .stat-label { font-size: 11px; color: var(--text-muted); font-weight: 500; margin-bottom: 8px; }
-    .stat-value { font-size: 26px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.03em; }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow-sm); }
+    .card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-weight: 600; margin-bottom: 14px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; position: relative; overflow: hidden; box-shadow: var(--shadow-sm); }
+    .stat-card .stat-icon { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-light); color: var(--accent-strong); }
+    .stat-card.danger { border-color: var(--danger-line); background: var(--danger-bg); }
+    .stat-card.danger .stat-icon { background: var(--bg-card); color: var(--danger); }
+    .stat-label { font-size: 12px; color: var(--text-secondary); font-weight: 500; margin-bottom: 8px; padding-right: 36px; }
+    .stat-value { font-size: 26px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
     .stat-card.danger .stat-value { color: var(--danger); }
-    .stat-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
-    
+    .stat-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+    .card .summary-grid .stat-card { box-shadow: none; background: var(--bg-subtle); }
+
     /* ── Queue ── */
     .queue-list { display: flex; flex-direction: column; gap: 8px; }
-    .queue-item { background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 12px 16px; display: flex; align-items: center; gap: 12px; transition: border-color 0.2s; }
-    .queue-item.printing { border-color: var(--accent); animation: pulse-border 2s infinite; }
-    .queue-item.failed { border-color: var(--danger); }
-    .queue-item.simulated { border-color: var(--purple); }
-    @keyframes pulse-border { 0%,100% { border-color: var(--accent); } 50% { border-color: var(--accent-hover,#818cf8); opacity: 0.7; } }
-    .queue-status-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .queue-item { background: var(--bg-card); border: 1px solid var(--border); border-left: 3px solid var(--info); border-radius: var(--radius-sm); padding: 12px 14px; display: flex; align-items: center; gap: 14px; transition: border-color .2s, box-shadow .2s; }
+    .queue-item:hover { box-shadow: var(--shadow-sm); }
+    .queue-item.approval { border-left-color: var(--warning); }
+    .queue-item.printing { border-left-color: var(--accent); animation: pulse-border 2s infinite; }
+    .queue-item.failed { border-color: var(--danger-line); border-left-color: var(--danger); background: var(--danger-bg); }
+    .queue-item.simulated { border-left-color: var(--purple); }
+    @keyframes pulse-border { 0%,100% { box-shadow: 0 0 0 0 var(--accent-ring); } 50% { box-shadow: 0 0 0 4px var(--accent-ring); } }
     .queue-info { flex: 1; min-width: 0; }
-    .queue-order { font-weight: 600; font-size: 12px; color: var(--text-primary); }
-    .queue-file { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .queue-meta { display: flex; gap: 8px; align-items: center; }
-    .queue-chip { font-size: 10px; font-weight: 500; padding: 2px 8px; border-radius: 20px; }
-    .chip-bw { background: rgba(161,161,170,0.15); color: var(--text-secondary); }
-    .chip-color { background: rgba(99,102,241,0.15); color: var(--accent); }
+    .queue-order { font-weight: 600; font-size: 13px; color: var(--text-primary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .queue-customer { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent-strong); font-weight: 600; }
+    .queue-customer .icon { width: 13px; height: 13px; }
+    .queue-file { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .queue-error { color: var(--danger); white-space: normal; }
+    .queue-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+    .queue-chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 20px; white-space: nowrap; }
+    .chip-bw { background: var(--bg-muted); color: var(--text-secondary); }
+    .chip-color { background: var(--accent-light); color: var(--accent-strong); }
     .chip-sim { background: var(--purple-bg); color: var(--purple); }
-    .queue-time { font-size: 11px; color: var(--text-muted); }
-    .queue-actions { display: flex; gap: 6px; }
-    .btn { padding: 5px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-secondary); font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.15s; font-family: var(--font); }
-    .btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-    .btn-danger { border-color: var(--danger); color: var(--danger); } .btn-danger:hover { background: var(--danger-bg); }
-    .btn-primary { background: var(--accent); border-color: var(--accent); color: white; } .btn-primary:hover { background: #4f46e5; }
-    .btn-sm { padding: 3px 10px; font-size: 11px; }
-    .empty-state { text-align: center; padding: 32px; color: var(--text-muted); font-size: 13px; }
-    .empty-icon { font-size: 28px; margin-bottom: 8px; }
-    
+    .queue-time { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+    .queue-actions { display: flex; gap: 6px; flex: none; }
+
+    /* ── Buttons ── */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 0 13px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary); font-size: 12.5px; font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s, color .15s; font-family: var(--font); white-space: nowrap; }
+    .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .btn .icon { width: 15px; height: 15px; }
+    .btn-danger { border-color: var(--danger-line); color: var(--danger); } .btn-danger:hover { background: var(--danger-bg); border-color: var(--danger); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; } .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-ghost { border-color: transparent; background: transparent; color: var(--text-secondary); } .btn-ghost:hover { background: var(--bg-hover); color: var(--text-primary); border-color: transparent; }
+    .btn-sm { min-height: 28px; padding: 0 10px; font-size: 12px; }
+    .empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 36px 16px; color: var(--text-muted); font-size: 13px; }
+    .empty-state .empty-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-muted); color: var(--text-secondary); }
+    .empty-state .empty-icon .icon { width: 20px; height: 20px; }
+    .empty-state.error { color: var(--danger); }
+
     /* ── Order Table ── */
+    .table-wrap { overflow-x: auto; margin: 0 -6px; }
     table { width: 100%; border-collapse: collapse; }
-    thead th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); }
-    tbody tr { border-bottom: 1px solid var(--border-subtle); transition: background 0.1s; cursor: pointer; }
-    tbody tr:hover { background: var(--bg-hover); }
-    tbody tr.danger-row { background: rgba(239,68,68,0.04); }
-    tbody td { padding: 10px 12px; font-size: 12px; color: var(--text-secondary); vertical-align: middle; }
-    tbody td.primary { color: var(--text-primary); font-weight: 500; }
-    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; }
+    thead th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid var(--border-subtle); transition: background 0.1s; }
+    tbody tr:last-child { border-bottom: 0; }
+    tbody tr:hover { background: var(--bg-subtle); }
+    tbody tr.danger-row { background: var(--danger-bg); }
+    tbody tr.cancelled-row td { opacity: .55; text-decoration: line-through; }
+    tbody td { padding: 11px 12px; font-size: 12.5px; color: var(--text-secondary); vertical-align: middle; white-space: nowrap; }
+    tbody td.primary { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+    tbody td.customer { color: var(--text-primary); font-weight: 500; white-space: normal; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap; }
     .badge-success { background: var(--success-bg); color: var(--success); }
     .badge-warning { background: var(--warning-bg); color: var(--warning); }
     .badge-danger { background: var(--danger-bg); color: var(--danger); }
     .badge-info { background: var(--info-bg); color: var(--info); }
-    .badge-muted { background: rgba(82,82,91,0.2); color: var(--text-muted); }
+    .badge-muted { background: var(--bg-muted); color: var(--text-secondary); }
     .badge-purple { background: var(--purple-bg); color: var(--purple); }
-    .badge-accent { background: var(--accent-light); color: var(--accent); }
-    
+    .badge-accent { background: var(--accent-light); color: var(--accent-strong); }
+    .status-cell { display: inline-flex; align-items: center; gap: 6px; }
+    .icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary); cursor: pointer; transition: background .15s, color .15s, border-color .15s; flex: none; }
+    .icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--border-strong); }
+    .icon-btn:disabled { opacity: .5; cursor: wait; }
+    .icon-btn.retry { width: 26px; height: 26px; border-color: var(--danger-line); color: var(--danger); }
+    .icon-btn.retry:hover { background: var(--danger-bg); border-color: var(--danger); }
+    .icon-btn.retry .icon { width: 14px; height: 14px; }
+
     /* ── Chart ── */
-    .chart-container { height: 160px; display: flex; align-items: flex-end; gap: 3px; padding: 0 4px; }
-    .chart-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
-    .chart-bar { width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; transition: height 0.3s ease; opacity: 0.8; }
-    .chart-bar:hover { opacity: 1; }
-    .chart-bar.today { background: var(--success); }
-    .chart-label { font-size: 9px; color: var(--text-muted); white-space: nowrap; }
-    
+    .chart-container { height: 170px; display: flex; align-items: flex-end; gap: 4px; padding: 0 2px; }
+    .chart-bar-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; }
+    .chart-bar { width: 100%; max-width: 22px; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 2px; transition: height 0.3s ease, opacity .15s; opacity: 0.55; }
+    .chart-bar.orders { background: var(--text-secondary); opacity: .35; }
+    .chart-bar-wrap:hover .chart-bar { opacity: 1; }
+    .chart-bar.today { opacity: 1; }
+    .chart-label { font-size: 9.5px; color: var(--text-muted); white-space: nowrap; }
+    .chart-bar-wrap:nth-child(odd):not(:last-child) .chart-label { visibility: hidden; }
+
     /* ── Settings ── */
-    .settings-section { display: flex; flex-direction: column; gap: 14px; }
-    .settings-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--bg-subtle); border-radius: var(--radius-sm); }
-    .settings-label { font-size: 13px; font-weight: 500; color: var(--text-primary); }
-    .settings-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
-    .toggle { position: relative; width: 36px; height: 20px; }
-    .toggle input { opacity: 0; width: 0; height: 0; }
-    .toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 20px; cursor: pointer; transition: 0.2s; }
-    .toggle-slider::before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: white; border-radius: 50%; transition: 0.2s; }
+    #page-settings .card { max-width: 920px; }
+    .settings-section { display: flex; flex-direction: column; gap: 10px; }
+    .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 13px 16px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+    .settings-row > div:first-child { min-width: 0; }
+    .settings-label { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+    .settings-desc { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .settings-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .save-hint { font-size: 12px; color: var(--success); font-weight: 500; min-height: 18px; }
+    .toggle { position: relative; width: 38px; height: 22px; flex: none; }
+    .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .toggle-slider { position: absolute; inset: 0; background: var(--border-strong); border-radius: 20px; cursor: pointer; transition: 0.2s; }
+    .toggle-slider::before { content: ''; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.2s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
     .toggle input:checked + .toggle-slider { background: var(--accent); }
     .toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
-    input[type=text], input[type=tel], input[type=number], select { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; color: var(--text-primary); font-family: var(--font); font-size: 13px; outline: none; width: 100%; }
-    input[type=text]:focus, input[type=tel]:focus, select:focus { border-color: var(--accent); }
-    select option { background: var(--bg-card); }
-    
-    /* ── Pairing screen ── */
-    [hidden] { display: none !important; }
-    .pair-screen { flex: 1; display: flex; align-items: safe center; justify-content: center; padding: 20px; overflow-y: auto; }
-    .pair-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 28px; width: min(100%, 422px); text-align: center; }
-    .pair-logo { height: 36px; margin-bottom: 18px; }
-    .pair-title { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
-    .pair-sub { font-size: 13px; color: var(--text-secondary); margin-bottom: 18px; line-height: 1.6; }
-    .pair-input { font-size: 22px; letter-spacing: 0.3em; text-align: center; font-weight: 700; padding: 12px; }
-    .pair-hint { font-size: 11px; color: var(--text-muted); margin-top: 8px; margin-bottom: 20px; }
-    .btn-full { width: 100%; padding: 10px; font-size: 14px; }
-    .error-msg { background: var(--danger-bg); border: 1px solid rgba(239,68,68,0.3); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 12px; color: var(--danger); margin-top: 12px; }
-    .trial-options { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); display: grid; gap: 8px; }
-    .trial-inputs { display: grid; gap: 12px; text-align: left; margin: 16px 0; }
-    .trial-inputs label { display: grid; gap: 5px; font-weight: 600; }
-    .trial-inputs input, .trial-inputs select { min-height: 40px; }
-    .trial-inputs input:focus, .trial-inputs select:focus { border-color: #d97757; }
-    .trial-bank { display: grid; gap: 12px; }
-    .trial-hint { margin: 0; }
-    .btn-trial { color: #23150f; border-color: #d97757; background: #d97757; font-weight: 700; }
-    .btn-trial:hover { color: #23150f; background: #e58c6f; }
-    .trial-options button:disabled, .pair-card form button:disabled { opacity: .6; cursor: wait; }
-    .trial-banner { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 16px; background: var(--bg-card); border-bottom: 1px solid var(--border); border-left: 3px solid #d97757; }
-    .trial-banner p { color: var(--text-secondary); font-size: 12px; }
-    
+    .toggle input:focus-visible + .toggle-slider { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .seg { display: inline-flex; padding: 3px; gap: 3px; background: var(--bg-muted); border: 1px solid var(--border); border-radius: 10px; flex: none; }
+    .seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+    .seg button[aria-pressed="true"] { background: var(--bg-card); color: var(--text-primary); box-shadow: var(--shadow-sm); }
+    .seg button[aria-pressed="true"] .icon { color: var(--accent); }
+    input[type=text], input[type=tel], input[type=number], input[type=date], input[type=password], select { background: var(--field); border: 1px solid var(--border); border-radius: var(--radius-sm); min-height: 34px; padding: 6px 10px; color: var(--text-primary); font-family: var(--font); font-size: 13px; outline: none; width: 100%; }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+    input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+    select option { background: var(--bg-card); color: var(--text-primary); }
+    .sim-label { color: var(--purple); }
+
+    /* ── Onboarding popup (follows the app theme) ── */
+    .pair-screen { position: fixed; inset: 0; z-index: 50; display: flex; align-items: safe center; justify-content: center; padding: 24px; overflow-y: auto; background: var(--backdrop); backdrop-filter: blur(4px); }
+    .pair-screen.standalone { background: var(--bg); backdrop-filter: none; }
+    .onb-card { --o-rail: var(--rail); --o-panel: var(--bg-card); --o-field: var(--field); --o-line: var(--border); --o-text: var(--text-primary); --o-muted: var(--text-secondary); --o-dim: var(--text-muted); --o-accent: var(--accent); --o-accent-hover: var(--accent-hover); --o-ok: var(--success);
+      display: grid; grid-template-columns: 290px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); width: min(100%, 980px); min-height: min(620px, calc(100vh - 48px)); max-height: calc(100vh - 48px); border-radius: 18px; overflow: hidden; background: var(--o-panel); color: var(--o-text); border: 1px solid var(--o-line); box-shadow: var(--shadow-lg); font-size: 14px; text-align: left; }
+    .onb-rail { position: relative; overflow: hidden; background: var(--o-rail); padding: 32px 28px; display: flex; flex-direction: column; gap: 40px; border-right: 1px solid var(--o-line); }
+    .onb-rail::after { content: ''; position: absolute; right: -90px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%; background: radial-gradient(circle, var(--accent-ring), transparent 68%); pointer-events: none; }
+    .onb-brand { display: flex; align-items: center; gap: 12px; }
+    .onb-brand img { width: 46px; height: 46px; border-radius: 12px; }
+    .onb-brand strong { display: block; font-size: 17px; letter-spacing: -.01em; }
+    .onb-brand span { display: block; font-size: 11px; letter-spacing: .14em; color: var(--o-muted); font-weight: 600; }
+    .onb-steps { list-style: none; display: grid; gap: 0; margin: 0; padding: 0; }
+    .onb-steps li { position: relative; display: flex; align-items: center; gap: 14px; height: 64px; color: var(--o-muted); font-size: 15px; }
+    .onb-steps li:not(:last-child)::after { content: ''; position: absolute; left: 15px; top: 47px; width: 2px; height: 34px; background: var(--o-line); }
+    .onb-steps li.done:not(:last-child)::after { background: var(--o-ok); }
+    .onb-step-dot { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--o-line); display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--o-muted); background: var(--o-rail); position: relative; z-index: 1; }
+    .onb-steps li.current { color: var(--o-text); font-weight: 600; }
+    .onb-steps li.current .onb-step-dot { background: var(--o-accent); border-color: var(--o-accent); color: var(--on-accent); box-shadow: 0 0 0 4px var(--accent-light); }
+    .onb-steps li.done { color: var(--o-text); }
+    .onb-steps li.done .onb-step-dot { background: var(--o-ok); border-color: var(--o-ok); color: #fff; font-size: 0; }
+    .onb-steps li.done .onb-step-dot::before { content: '✓'; font-size: 15px; }
+    .onb-help { margin-top: auto; position: relative; z-index: 1; color: var(--o-muted); font-size: 13px; line-height: 1.6; }
+    .onb-help strong { color: var(--o-text); display: block; }
+    .onb-main { display: flex; flex-direction: column; padding: 40px 44px 0; min-width: 0; min-height: 0; overflow-y: auto; }
+    .onb-view { display: flex; flex-direction: column; flex: 1 0 auto; }
+    .onb-view h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin: 0 0 8px; }
+    .onb-lead { color: var(--o-muted); font-size: 15px; margin: 0 0 26px; line-height: 1.55; }
+    .onb-field { display: grid; gap: 7px; font-weight: 600; font-size: 13px; color: var(--o-text); }
+    .onb-field small { font-weight: 400; color: var(--o-dim); }
+    .onb-card input, .onb-card select, .onb-card textarea { width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--o-line); background: var(--o-field); color: var(--o-text); font: inherit; font-weight: 400; outline: none; }
+    .onb-card textarea { min-height: 70px; resize: vertical; }
+    .onb-card input::placeholder, .onb-card textarea::placeholder { color: var(--o-dim); }
+    .onb-card input:focus, .onb-card select:focus, .onb-card textarea:focus { border-color: var(--o-accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+    .onb-card select option { background: var(--o-panel); }
+    .onb-connect { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 28px; align-items: start; }
+    .onb-stack { display: grid; gap: 18px; }
+    .onb-side { display: flex; flex-direction: column; gap: 14px; }
+    .onb-offer { border: 1px solid var(--o-line); border-radius: 14px; padding: 18px; background: linear-gradient(160deg, var(--accent-light), transparent 60%), var(--o-field); display: grid; gap: 6px; }
+    .onb-offer.plan { order: -1; background: var(--o-field); }
+    .onb-offer h2 { font-size: 16px; font-weight: 700; margin: 0; }
+    .onb-offer p { color: var(--o-muted); font-size: 13px; margin: 0 0 8px; line-height: 1.5; }
+    .onb-links { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+    .onb-link { background: none; border: 0; padding: 0; color: var(--accent-strong); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-align: left; }
+    .onb-link:hover { text-decoration: underline; }
+    .onb-footer { position: sticky; bottom: 0; z-index: 1; margin-top: auto; padding: 24px 0 32px; background: var(--o-panel); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .onb-btn { min-height: 46px; padding: 0 24px; border-radius: 11px; border: 1px solid var(--o-line); background: transparent; color: var(--o-text); font: inherit; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
+    .onb-btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .onb-btn.primary { background: var(--o-accent); border-color: var(--o-accent); color: var(--on-accent); padding: 0 30px; }
+    .onb-btn.primary:hover { background: var(--o-accent-hover); border-color: var(--o-accent-hover); }
+    .onb-btn.small { min-height: 40px; padding: 0 18px; font-size: 13px; width: 100%; }
+    .onb-btn:disabled { opacity: .55; cursor: wait; }
+    .onb-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 18px; }
+    .onb-grid2 .wide { grid-column: 1 / -1; }
+    .onb-section { grid-column: 1 / -1; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--o-line); display: grid; gap: 14px; }
+    .onb-section h3 { font-size: 14px; margin: 0; }
+    .onb-section h3 span { font-weight: 400; color: var(--o-dim); }
+    .onb-note { color: var(--o-muted); font-size: 12px; margin: 0; line-height: 1.5; }
+    .onb-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .onb-stat { border: 1px solid var(--o-line); border-radius: 14px; padding: 20px 22px; background: var(--o-field); }
+    .onb-stat span { color: var(--o-muted); font-size: 13px; }
+    .onb-stat strong { display: block; font-size: 40px; line-height: 1.15; color: var(--accent-strong); letter-spacing: -.02em; margin: 6px 0 4px; }
+    .onb-banner { margin-top: 18px; border-radius: 12px; padding: 14px 18px; background: var(--success-bg); border: 1px solid var(--success-line); color: var(--success); font-size: 14px; }
+    .onb-printer { display: grid; grid-template-columns: minmax(0, 1fr) 110px 170px; gap: 14px; align-items: center; }
+    .onb-printer + .onb-label { margin-top: 18px; }
+    .onb-label { font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+    .onb-status { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--o-muted); }
+    .onb-status::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--o-dim); flex: none; }
+    .onb-status.ok { color: var(--success); } .onb-status.ok::before { background: var(--success); }
+    .onb-status.warn { color: var(--warning); } .onb-status.warn::before { background: var(--amber); }
+    .onb-status.bad { color: var(--danger); } .onb-status.bad::before { background: var(--danger); }
+    .onb-ready { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 26px; align-items: center; }
+    .onb-qr { background: #fff; border: 1px solid var(--o-line); border-radius: 14px; padding: 12px; width: 200px; height: 200px; display: grid; place-items: center; }
+    .onb-qr img { width: 100%; height: 100%; image-rendering: pixelated; }
+    .onb-ready h2 { font-size: 18px; margin: 0 0 6px; }
+    .onb-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .onb-actions .onb-btn { width: auto; }
+    .onb-msg { min-height: 18px; margin-top: 10px; font-size: 13px; color: var(--o-muted); }
+    .onb-card .error-msg { margin-top: 16px; }
+    .pair-input { font-size: 22px !important; letter-spacing: 0.3em; text-align: center; font-weight: 700 !important; }
+    .error-msg { background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; color: var(--danger); margin-top: 12px; }
+    @media (max-width: 860px) { .onb-card { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); } .onb-rail { gap: 18px; padding: 22px; } .onb-steps { display: flex; flex-wrap: wrap; gap: 8px 18px; } .onb-steps li { height: auto; } .onb-steps li::after { display: none; } .onb-help { display: none; } .onb-connect, .onb-grid2, .onb-ready, .onb-printer { grid-template-columns: 1fr; } .onb-main { padding: 28px 24px 0; } }
+    @media (max-width: 1080px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .main { padding: 22px 22px 30px; } .queue-item { flex-wrap: wrap; row-gap: 10px; } .queue-info { flex-basis: 100%; } .queue-meta { flex: 1; justify-content: flex-start; } }
+
     /* ── Misc ── */
-    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
     .section-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
-    .offline-banner { background: var(--warning-bg); border: 1px solid rgba(245,158,11,0.3); border-radius: var(--radius-sm); padding: 8px 14px; font-size: 12px; color: var(--warning); display: flex; align-items: center; gap: 8px; }
-    .qr-preview { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: inline-block; }
+    .section-meta { font-size: 12px; color: var(--text-muted); }
+    .qr-preview { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: inline-block; background: #fff; }
     .qr-preview img { display: block; width: 224px; max-width: 100%; height: auto; }
-    .agent-sign-out { text-align: left; width: 100%; }
     #startup-toggle[hidden], #startup-settings[hidden], #btn-check-update[hidden], #store-updates-description[hidden] { display: none; }
-    .filters { display: flex; gap: 10px; flex-wrap: wrap; }
+    .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
     .filters input, .filters select { width: auto; }
-    .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    .alert-row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border-subtle); font-size: 12.5px; color: var(--text-secondary); }
+    .alert-row time { color: var(--text-muted); font-size: 11px; flex: none; padding-top: 1px; font-variant-numeric: tabular-nums; }
+    .progress { background: var(--bg-muted); border-radius: 4px; height: 6px; overflow: hidden; }
+    .progress > div { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s; }
+    .spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
   </style>
 </head>
 <body>
 <div id="app">
-  <!-- Pairing screen -->
+  <!-- Onboarding popup (sign in / free trial → confirm → printers → ready) -->
   <div id="pair-screen" class="pair-screen" style="display:none;">
-    <div class="pair-card">
-      <img src="../../resources/logo.png" alt="ScanItPrintIt" class="pair-logo" onerror="this.style.display='none'">
-      <form id="pair-form" onsubmit="event.preventDefault(); doPair()">
-        <h1 class="pair-title">Pair this device</h1>
-        <p class="pair-sub">Generate a code from your shop dashboard at <strong>scanitprintit.in</strong>.</p>
-        <label for="pair-input" class="pair-hint" style="display:block; margin:0 0 6px;">6-digit pairing code</label>
-        <input type="text" id="pair-input" class="pair-input" placeholder="000000" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required />
-        <button class="btn btn-primary btn-full" id="pair-btn" style="margin-top:16px;">Pair device</button>
-      </form>
-      <div id="trial-options" class="trial-options">
-        <button type="button" class="btn btn-trial btn-full" onclick="showTrialForm(true)">Start a free 3-day trial</button>
-        <button type="button" id="trial-resume" class="btn btn-full" onclick="doTrial(true)" hidden>Resume this shop on this PC</button>
-      </div>
-      <form id="trial-form" onsubmit="event.preventDefault(); doTrial()" hidden>
-        <h1 class="pair-title">Start your 3-day trial</h1>
-        <p class="pair-sub">Scan your shop QR, upload a file and print for free. No payment gateway or payment confirmation required.</p>
-        <div class="trial-inputs">
-          <label>Shop name<input type="text" id="trial-name" maxlength="100" minlength="2" autocomplete="organization" required></label>
-          <label>Mobile number<input type="tel" id="trial-phone" maxlength="28" autocomplete="tel" placeholder="+91 or 10-digit mobile number" required></label>
-          <label>Payout method<select id="trial-payout-method" onchange="showTrialPayoutMethod()" aria-describedby="trial-payout-hint">
-            <option value="upi">UPI ID</option>
-            <option value="bank">Bank account</option>
-          </select></label>
-          <label id="trial-upi-fields">UPI ID<input type="text" id="trial-upi" maxlength="100" placeholder="name@bank" autocomplete="off" required></label>
-          <div id="trial-bank-fields" class="trial-bank" hidden>
-            <label>Account holder name<input type="text" id="trial-account-holder" minlength="2" maxlength="100" autocomplete="off" required disabled></label>
-            <label>Account number<input type="text" id="trial-account-number" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" autocomplete="off" required disabled></label>
-            <label>IFSC code<input type="text" id="trial-ifsc" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxlength="11" autocomplete="off" required disabled></label>
-          </div>
-          <p class="pair-sub trial-hint" id="trial-payout-hint">Use the UPI ID or bank account where your shop will receive payouts after moving to a paid plan.</p>
+    <div class="onb-card" role="dialog" aria-modal="true" aria-labelledby="onb-heading">
+      <aside class="onb-rail">
+        <div class="onb-brand">
+          <img src="../../resources/tray-icon.png" alt="" onerror="this.style.display='none'">
+          <div><strong>ScanItPrintIt</strong><span>PRINT AGENT</span></div>
         </div>
-        <button class="btn btn-trial btn-full" id="trial-btn">Start free trial</button>
-        <button class="btn btn-full" type="button" onclick="showTrialForm(false)" style="margin-top:8px;">I have a pairing code</button>
-      </form>
-      <div id="pair-error" class="error-msg" role="alert" hidden></div>
+        <ol class="onb-steps" id="onb-steps">
+          <li data-step="1"><span class="onb-step-dot">1</span>Connect shop</li>
+          <li data-step="2"><span class="onb-step-dot">2</span>Confirm</li>
+          <li data-step="3"><span class="onb-step-dot">3</span>Choose printers</li>
+          <li data-step="4"><span class="onb-step-dot">4</span>Ready</li>
+        </ol>
+        <div class="onb-help">Need help?<strong>WhatsApp +91 88285 92108</strong></div>
+      </aside>
+
+      <section class="onb-main">
+        <!-- Step 1: sign in, or pick a plan / free trial -->
+        <div class="onb-view" data-view="connect">
+          <h1 id="onb-heading">Connect your shop</h1>
+          <p class="onb-lead">Sign in with your Shop ID and password, or start a free trial.</p>
+          <div class="onb-connect">
+            <form id="signin-form" class="onb-stack" onsubmit="event.preventDefault(); doSignIn()">
+              <label class="onb-field">Shop ID<input type="text" id="signin-id" placeholder="your-shop-id" autocomplete="username" maxlength="100" required></label>
+              <label class="onb-field">Shop password<input type="password" id="signin-password" autocomplete="current-password" maxlength="200" required></label>
+              <div class="onb-links">
+                <button type="button" id="trial-resume" class="onb-link" onclick="doTrial(true)" hidden>Resume my trial shop on this PC</button>
+                <button type="button" class="onb-link" onclick="showOnboarding('pair')">Use a 6-digit pairing code instead</button>
+              </div>
+            </form>
+            <div id="trial-options" class="onb-side">
+              <div class="onb-offer">
+                <h2>Start free trial</h2>
+                <p>24 hours and 10 free prints with your own printer. No payment needed.</p>
+                <button type="button" class="onb-btn small primary" onclick="showTrialForm(true)">Start Now</button>
+              </div>
+              <div class="onb-offer plan">
+                <h2>Choose your plan</h2>
+                <p>Monthly, yearly or lifetime plans for your print counter.</p>
+                <button type="button" class="onb-btn small" onclick="window.api.openTrialPlans()">Explore</button>
+              </div>
+            </div>
+          </div>
+          <div class="onb-footer"><span></span><button class="onb-btn primary" id="signin-btn" form="signin-form">Verify</button></div>
+        </div>
+
+        <!-- Step 1b: free trial details -->
+        <form class="onb-view" data-view="details" id="trial-form" onsubmit="event.preventDefault(); doTrial()" hidden>
+          <h1>Your shop details</h1>
+          <p class="onb-lead">We use these to set up your shop and to contact you about your trial. No payment gateway or payment confirmation required.</p>
+          <div class="onb-grid2">
+            <label class="onb-field">Shop name<input type="text" id="trial-name" maxlength="100" minlength="2" autocomplete="organization" required></label>
+            <label class="onb-field">Mobile number<input type="tel" id="trial-phone" maxlength="28" autocomplete="tel" placeholder="10-digit mobile number" required></label>
+            <div class="onb-section">
+              <h3>Payout details <span>(optional)</span></h3>
+              <div class="onb-grid2">
+              <label class="onb-field">Receive payouts by<select id="trial-payout-method" onchange="showTrialPayoutMethod()" aria-describedby="trial-payout-hint">
+                <option value="">Add later</option>
+                <option value="upi">UPI ID</option>
+                <option value="bank">Bank account</option>
+              </select></label>
+              <label class="onb-field" id="trial-upi-fields" hidden>UPI ID<input type="text" id="trial-upi" maxlength="100" placeholder="name@bank" pattern="[\w.\-]+@[A-Za-z0-9][A-Za-z0-9.\-]*" autocomplete="off" required disabled></label>
+              </div>
+              <div id="trial-bank-fields" class="onb-grid2" hidden>
+                <label class="onb-field wide">Account holder name<input type="text" id="trial-account-holder" minlength="2" maxlength="100" autocomplete="off" required disabled></label>
+                <label class="onb-field">Account number<input type="text" id="trial-account-number" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" autocomplete="off" required disabled></label>
+                <label class="onb-field">IFSC code<input type="text" id="trial-ifsc" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxlength="11" autocomplete="off" required disabled></label>
+              </div>
+              <p class="onb-note" id="trial-payout-hint">Where your shop receives customer payments after moving to a paid plan. You can add this later.</p>
+            </div>
+          </div>
+          <div class="onb-footer">
+            <button type="button" class="onb-btn" onclick="showTrialForm(false)">Back</button>
+            <button class="onb-btn primary" id="trial-btn">Start free trial</button>
+          </div>
+        </form>
+
+        <!-- Step 1c: 6-digit pairing code (existing shops) -->
+        <form class="onb-view" data-view="pair" id="pair-form" onsubmit="event.preventDefault(); doPair()" hidden>
+          <h1>Pair with a code</h1>
+          <p class="onb-lead">Generate a 6-digit code from your shop dashboard at <strong>scanitprintit.in</strong> and enter it here.</p>
+          <label class="onb-field" style="max-width:320px;">6-digit pairing code<input type="text" id="pair-input" class="pair-input" placeholder="000000" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+          <div class="onb-footer">
+            <button type="button" class="onb-btn" onclick="showOnboarding('connect')">Back</button>
+            <button class="onb-btn primary" id="pair-btn">Pair device</button>
+          </div>
+        </form>
+
+        <!-- Step 2: confirm -->
+        <div class="onb-view" data-view="confirm" hidden>
+          <h1 id="onb-confirm-title">Your free trial is ready</h1>
+          <p class="onb-lead" id="onb-confirm-lead">Try real printing with your own printer. Every feature is on.</p>
+          <div class="onb-stats" id="onb-trial-stats">
+            <div class="onb-stat"><span>Time</span><strong id="onb-trial-time">24 hours</strong><span>Starts now</span></div>
+            <div class="onb-stat"><span>Free prints</span><strong id="onb-trial-prints">10</strong><span>Any size or colour</span></div>
+          </div>
+          <div class="onb-banner" id="onb-confirm-note">Time and prints left always show at the top of the agent.</div>
+          <div class="onb-footer"><span></span><button type="button" class="onb-btn primary" onclick="showOnboarding('printers')">Set Up Printers</button></div>
+        </div>
+
+        <!-- Step 3: printers -->
+        <div class="onb-view" data-view="printers" hidden>
+          <h1>Choose your printers</h1>
+          <p class="onb-lead" id="onb-printer-lead">Pick the printer for each kind of job. Test print sends your shop's QR poster.</p>
+          <div class="onb-label">Black &amp; White</div>
+          <div class="onb-printer">
+            <select id="onb-bw-printer" onchange="onboardingPrinterChanged()"></select>
+            <span class="onb-status" id="onb-bw-status">Checking…</span>
+            <button type="button" class="onb-btn" id="onb-bw-test" onclick="onboardingTestPrint('bw')">Test Print</button>
+          </div>
+          <div class="onb-label">Colour</div>
+          <div class="onb-printer">
+            <select id="onb-color-printer" onchange="onboardingPrinterChanged()"></select>
+            <span class="onb-status" id="onb-color-status">Checking…</span>
+            <button type="button" class="onb-btn" id="onb-color-test" onclick="onboardingTestPrint('color')">Test Print</button>
+          </div>
+          <div class="onb-msg" id="onb-printer-msg" role="status"></div>
+          <div class="onb-banner">The black &amp; white test prints the B&amp;W QR poster; the colour test prints the colour poster. Duplex, A3 and photo printers can be set up later.</div>
+          <div class="onb-footer">
+            <button type="button" class="onb-btn" onclick="showOnboarding('ready')">Skip for Now</button>
+            <button type="button" class="onb-btn primary" onclick="saveOnboardingPrinters()">Save and Continue</button>
+          </div>
+        </div>
+
+        <!-- Step 4: ready -->
+        <div class="onb-view" data-view="ready" hidden>
+          <h1>Your shop is ready</h1>
+          <p class="onb-lead">Customers scan this QR code to send you files.</p>
+          <div class="onb-ready">
+            <div class="onb-qr"><img id="onb-qr" alt="Your shop QR code"></div>
+            <div>
+              <h2>Put this QR at your counter</h2>
+              <p class="onb-note">Download the A4 poster: black &amp; white for laser printers, colour for colour printers.</p>
+              <div class="onb-actions">
+                <button type="button" class="onb-btn" id="onb-dl-bw" onclick="downloadPoster('bw')">Download B&amp;W poster</button>
+                <button type="button" class="onb-btn" id="onb-dl-color" onclick="downloadPoster('color')">Download colour poster</button>
+              </div>
+              <div class="onb-msg" id="onb-ready-msg" role="status"></div>
+            </div>
+          </div>
+          <div class="onb-footer"><span></span><button type="button" class="onb-btn primary" onclick="finishOnboarding()">Open Agent</button></div>
+        </div>
+
+        <div id="pair-error" class="error-msg" role="alert" hidden></div>
+      </section>
     </div>
   </div>
 
+  <!-- Icons (stroke icons, coloured by currentColor) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-printer" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><line x1="14" y1="2" x2="14" y2="6"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></symbol>
+    <symbol id="i-rupee" viewBox="0 0 24 24"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+    <symbol id="i-wifi-off" viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></symbol>
+  </svg>
+
   <!-- Main App -->
   <div id="main-app" style="display:none; flex-direction:column; height:100vh;">
-    <!-- Titlebar -->
-    <div class="titlebar">
-      <img src="../../resources/logo.png" alt="" class="titlebar-logo" style="height: 24px;" onerror="this.style.display='none'">
-      <span class="titlebar-title" id="titlebar-shop">ScanItPrintIt Agent</span>
-    </div>
+    <header class="app-header">
+      <div class="ah-shop">
+        <img src="../../resources/tray-icon.png" alt="" class="ah-logo" onerror="this.style.display='none'">
+        <div class="ah-shop-text">
+          <strong id="sidebar-shop-name">Loading…</strong>
+          <span><span id="ah-shop-id" title="Shop ID">—</span><button type="button" class="link-btn" id="ah-copy" onclick="copyShopId()">Copy</button></span>
+        </div>
+      </div>
+      <span class="ah-pill" id="agent-pill"><i></i><span id="agent-pill-text">Connecting…</span></span>
+      <div class="ah-trial" id="trial-banner" hidden>
+        <div class="ah-meter" id="trial-time-meter"><span>Time left</span><strong id="trial-countdown"></strong><div class="ah-bar"><div id="trial-time-bar"></div></div></div>
+        <div class="ah-meter" id="trial-prints-meter"><span>Prints left</span><strong id="trial-prints"></strong><div class="ah-bar"><div id="trial-prints-bar"></div></div></div>
+        <button class="btn btn-primary ah-upgrade" type="button" onclick="window.api.openTrialPlans()">Upgrade</button>
+      </div>
+      <span class="ah-sync" id="ah-sync">Syncing…</span>
+      <button type="button" class="btn ah-sync-btn" id="btn-sync-now" onclick="syncNow()"><svg class="icon"><use href="#i-refresh"/></svg>Sync now</button>
+    </header>
 
-    <div id="trial-banner" class="trial-banner" hidden>
-      <div><strong id="trial-countdown"></strong><p id="trial-end"></p></div>
-      <button class="btn" type="button" onclick="window.api.openTrialPlans()">View plans</button>
-    </div>
-
-    <div id="support-banner" style="display:none; align-items:center; gap:16px; padding:12px 16px; background:var(--accent-light); border-bottom:1px solid var(--accent); flex-shrink:0;">
-      <div style="flex:1;"><strong id="support-build-label">ScanItPrintIt Support</strong><div style="font-size:12px; color:var(--text-secondary);">This support app does not process customer orders.</div></div>
+    <div id="support-banner" class="app-banner accent" style="display:none;">
+      <div><strong id="support-build-label">ScanItPrintIt Support</strong><div>This support app does not process customer orders.</div></div>
       <button class="btn btn-primary" id="btn-support-print-test" onclick="navigate('settings'); printTestPage('bw')">Print test page</button>
     </div>
 
-    <div id="engine-banner" style="display:flex; align-items:center; gap:16px; padding:12px 16px; border-bottom:1px solid var(--border); flex-shrink:0;">
-      <div id="engine-message" style="flex:1;">Checking the print engine. Customer orders will wait until it is ready.</div>
-      <button class="btn" id="btn-engine-retry" onclick="retryRendererCheck()" disabled>Check print engine again</button>
-    </div>
-
-    <!-- Offline banner -->
-    <div id="offline-banner" class="offline-banner" style="display:none; margin: 8px 16px 0;">
-      ⚠️ Offline — showing cached data from <span id="cache-age"></span>
+    <div id="engine-banner" class="app-banner" style="display:flex;">
+      <div id="engine-message">Checking the print engine. Customer orders will wait until it is ready.</div>
+      <button class="btn btn-sm" id="btn-engine-retry" onclick="retryRendererCheck()" disabled>Check print engine again</button>
     </div>
 
     <div class="layout">
       <!-- Sidebar -->
-      <div class="sidebar">
-        <div class="sidebar-shop">
-          <div class="sidebar-shop-label">Shop</div>
-          <div class="sidebar-shop-name" id="sidebar-shop-name">Loading...</div>
-        </div>
-        <nav>
-          <div class="nav-item active" data-page="dashboard" onclick="navigate('dashboard')">
-            <span class="nav-icon">📊</span> Dashboard
+      <aside class="sidebar">
+        <nav aria-label="Main">
+          <div class="nav-item active" data-page="dashboard" onclick="navigate('dashboard')" role="button" tabindex="0">
+            <svg class="icon"><use href="#i-grid"/></svg> Dashboard
             <span class="nav-badge" id="nav-badge-failed" style="display:none;">0</span>
           </div>
-          <div class="nav-item" data-page="queue" onclick="navigate('queue')">
-            <span class="nav-icon">🖨️</span> Print Queue
+          <div class="nav-item" data-page="queue" onclick="navigate('queue')" role="button" tabindex="0">
+            <svg class="icon"><use href="#i-printer"/></svg> Print queue
             <span class="nav-badge" id="nav-badge-queue" style="display:none;">0</span>
           </div>
-          <div class="nav-item" data-page="history" onclick="navigate('history')">
-            <span class="nav-icon">📋</span> History
+          <div class="nav-item" data-page="history" onclick="navigate('history')" role="button" tabindex="0">
+            <svg class="icon"><use href="#i-clock"/></svg> History
           </div>
-          <div class="nav-item" data-page="stats" onclick="navigate('stats')">
-            <span class="nav-icon">📈</span> Stats
+          <div class="nav-item" data-page="stats" onclick="navigate('stats')" role="button" tabindex="0">
+            <svg class="icon"><use href="#i-chart"/></svg> Stats
           </div>
-          <div class="nav-item" data-page="settings" onclick="navigate('settings')">
-            <span class="nav-icon">⚙️</span> Settings
+          <div class="nav-item" data-page="settings" onclick="navigate('settings')" role="button" tabindex="0">
+            <svg class="icon"><use href="#i-sliders"/></svg> Settings
           </div>
         </nav>
-        <div style="padding: 8px 14px;">
-          <button id="sidebar-sign-out" class="btn agent-sign-out" onclick="doSignOut(this)">Sign out</button>
+        <div class="sidebar-status" aria-live="polite">
+          <div class="status-head">
+            <span>Status</span>
+            <button type="button" class="icon-btn" id="btn-printer-settings" title="Printer settings" aria-label="Printer settings" onclick="openPrinterModal()"><svg class="icon"><use href="#i-gear"/></svg></button>
+          </div>
+          <div class="status-line"><div class="dot" id="dot-internet" title="Internet"></div><span class="dot-label" id="label-internet">Connecting…</span></div>
+          <div class="status-line"><div class="dot" id="dot-printer" title="Printer"></div><span class="dot-label" id="label-printer">Checking…</span></div>
+          <div class="status-line"><div class="dot yellow" id="dot-agent" title="Print engine"></div><span class="dot-label" id="label-agent">Checking print engine</span></div>
         </div>
-        <div class="sidebar-bottom" style="padding: 16px 14px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border); margin-top: auto; background: var(--bg-subtle);">
-          <div style="display: flex; align-items: flex-start; gap: 8px;">
-            <div class="dot" id="dot-internet" title="Internet" style="margin-top: 3px; flex-shrink: 0;"></div>
-            <span class="dot-label" id="label-internet" style="line-height: 1.3;">Connecting...</span>
-          </div>
-          <div style="display: flex; align-items: flex-start; gap: 8px;">
-            <div class="dot" id="dot-printer" title="Printer" style="margin-top: 3px; flex-shrink: 0;"></div>
-            <span class="dot-label" id="label-printer" style="line-height: 1.3; word-wrap: break-word; overflow-wrap: break-word;">Checking...</span>
-          </div>
-          <div style="display: flex; align-items: flex-start; gap: 8px;">
-            <div class="dot yellow" id="dot-agent" style="margin-top: 3px; flex-shrink: 0;"></div>
-            <span class="dot-label" id="label-agent" style="line-height: 1.3;">Checking print engine</span>
-          </div>
+        <div class="sidebar-foot">
+          <button id="sidebar-sign-out" class="btn btn-ghost agent-sign-out" onclick="doSignOut(this)"><svg class="icon"><use href="#i-logout"/></svg>Sign out</button>
         </div>
-      </div>
+      </aside>
 
       <!-- Content -->
-      <div class="main" id="main-content">
+      <main class="main" id="main-content">
+        <header class="page-head">
+          <div><h1 id="page-title">Dashboard</h1><p id="page-subtitle">Today at your print counter</p></div>
+        </header>
+
+        <div id="offline-banner" class="offline-banner" style="display:none;">
+          <svg class="icon"><use href="#i-wifi-off"/></svg> You're offline. Showing saved data from <span id="cache-age"></span>.
+        </div>
 
         <!-- DASHBOARD PAGE -->
         <div class="page active" id="page-dashboard">
           <div class="summary-grid" id="summary-grid">
-            <div class="stat-card"><div class="stat-label">Orders Today</div><div class="stat-value" id="stat-orders">—</div><div class="stat-sub">total placed</div></div>
-            <div class="stat-card"><div class="stat-label">Pages Printed</div><div class="stat-value" id="stat-pages">—</div><div class="stat-sub">sheets used today</div></div>
-            <div class="stat-card"><div class="stat-label">Revenue Today</div><div class="stat-value" id="stat-revenue">—</div><div class="stat-sub">gross earnings (INR)</div></div>
-            <div class="stat-card danger" id="stat-failed-card" style="display:none;"><div class="stat-label">⚠️ Needs Attention</div><div class="stat-value" id="stat-failed">0</div><div class="stat-sub">click Queue to resolve</div></div>
-            <div class="stat-card" id="stat-normal-card"><div class="stat-label">Avg. Order Value</div><div class="stat-value" id="stat-avg">—</div><div class="stat-sub">INR per order</div></div>
+            <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-file"/></svg></span><div class="stat-label">Orders today</div><div class="stat-value" id="stat-orders">—</div><div class="stat-sub">Total placed</div></div>
+            <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-layers"/></svg></span><div class="stat-label">Pages printed</div><div class="stat-value" id="stat-pages">—</div><div class="stat-sub">Sheets used today</div></div>
+            <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-rupee"/></svg></span><div class="stat-label">Revenue today</div><div class="stat-value" id="stat-revenue">—</div><div class="stat-sub">Gross earnings</div></div>
+            <div class="stat-card danger" id="stat-failed-card" style="display:none; cursor:pointer;" onclick="navigate('queue')"><span class="stat-icon"><svg class="icon"><use href="#i-alert"/></svg></span><div class="stat-label">Needs attention</div><div class="stat-value" id="stat-failed">0</div><div class="stat-sub">Open the queue to fix</div></div>
+            <div class="stat-card" id="stat-normal-card"><span class="stat-icon"><svg class="icon"><use href="#i-trend"/></svg></span><div class="stat-label">Avg. order value</div><div class="stat-value" id="stat-avg">—</div><div class="stat-sub">Per order</div></div>
           </div>
 
           <div class="card">
             <div class="section-header">
-              <div class="section-title">Today's Orders</div>
-              <span id="today-date" style="font-size:12px; color:var(--text-muted);"></span>
+              <div class="section-title">Today's orders</div>
+              <span id="today-date" class="section-meta"></span>
             </div>
             <div id="today-table-wrap">
-              <div class="empty-state"><div class="spinner"></div><br>Loading orders...</div>
+              <div class="empty-state"><div class="spinner"></div>Loading orders…</div>
             </div>
           </div>
         </div>
@@ -318,19 +647,20 @@
         <div class="page" id="page-queue">
           <div class="card">
             <div class="section-header">
-              <div class="section-title">🖨️ Live Print Queue</div>
-              <span style="font-size:11px; color:var(--text-muted);">Auto-refreshes every 3s</span>
+              <div class="section-title">Live print queue</div>
+              <span class="section-meta">Updates automatically</span>
             </div>
             <div id="queue-list" class="queue-list">
-              <div class="empty-state"><div class="empty-icon">✅</div>Queue is empty</div>
+              <div class="empty-state"><div class="empty-icon"><svg class="icon"><use href="#i-check"/></svg></div>Queue is empty</div>
             </div>
           </div>
 
           <div class="card">
             <div class="section-header">
-              <div class="section-title">Alert Log</div>
+              <div class="section-title">Activity</div>
+              <span class="section-meta">Print events and alerts from this session</span>
             </div>
-            <div id="alert-log" style="font-size:12px; color:var(--text-secondary); max-height:200px; overflow-y:auto;">
+            <div id="alert-log" style="max-height:240px; overflow-y:auto;">
               <div class="empty-state">No alerts today.</div>
             </div>
           </div>
@@ -340,52 +670,49 @@
         <div class="page" id="page-history">
           <div class="card">
             <div class="section-header">
-              <div class="section-title">Order History</div>
-              <button class="btn btn-sm" onclick="exportCsv()">⬇ Export CSV</button>
+              <div class="section-title">Order history</div>
+              <button class="btn btn-sm" onclick="exportCsv()"><svg class="icon"><use href="#i-download"/></svg>Export CSV</button>
             </div>
-            <div class="filters" style="margin-bottom:14px;">
-              <input type="date" id="filter-from" onchange="loadHistory()" />
-              <input type="date" id="filter-to" onchange="loadHistory()" />
-              <select id="filter-status" onchange="loadHistory()">
-                <option value="">All Statuses</option>
+            <div class="filters">
+              <input type="date" id="filter-from" onchange="loadHistory()" aria-label="From date" />
+              <input type="date" id="filter-to" onchange="loadHistory()" aria-label="To date" />
+              <select id="filter-status" onchange="loadHistory()" aria-label="Status">
+                <option value="">All statuses</option>
                 <option value="PRINTED">Printed</option>
                 <option value="SIMULATED_PRINTED">Simulated</option>
-                <option value="NEEDS_ATTENTION">Needs Attention</option>
+                <option value="NEEDS_ATTENTION">Needs attention</option>
                 <option value="CANCELLED">Cancelled</option>
               </select>
-              <select id="filter-mode" onchange="loadHistory()">
-                <option value="">All Modes</option>
-                <option value="BW">B&W</option>
-                <option value="COLOR">Color</option>
+              <select id="filter-mode" onchange="loadHistory()" aria-label="Print mode">
+                <option value="">All modes</option>
+                <option value="BW">B&amp;W</option>
+                <option value="COLOR">Colour</option>
               </select>
             </div>
             <div id="history-table-wrap">
-              <div class="empty-state"><div class="spinner"></div><br>Loading history...</div>
+              <div class="empty-state"><div class="spinner"></div>Loading history…</div>
             </div>
           </div>
         </div>
 
         <!-- STATS PAGE -->
         <div class="page" id="page-stats">
+          <div class="summary-grid">
+            <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-file"/></svg></span><div class="stat-label">Orders this month</div><div class="stat-value" id="month-orders">—</div></div>
+            <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-layers"/></svg></span><div class="stat-label">Pages this month</div><div class="stat-value" id="month-pages">—</div></div>
+            <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-rupee"/></svg></span><div class="stat-label">Revenue this month</div><div class="stat-value" id="month-revenue">—</div></div>
+            <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-trend"/></svg></span><div class="stat-label">Avg. order value</div><div class="stat-value" id="month-avg">—</div></div>
+          </div>
           <div class="card">
-            <div class="section-header">
-              <div class="section-title">📈 This Month's Performance</div>
-            </div>
-            <div class="summary-grid" style="margin-bottom:20px;">
-              <div class="stat-card"><div class="stat-label">Orders This Month</div><div class="stat-value" id="month-orders">—</div></div>
-              <div class="stat-card"><div class="stat-label">Pages This Month</div><div class="stat-value" id="month-pages">—</div></div>
-              <div class="stat-card"><div class="stat-label">Revenue This Month</div><div class="stat-value" id="month-revenue">—</div></div>
-              <div class="stat-card"><div class="stat-label">Avg Order Value</div><div class="stat-value" id="month-avg">—</div></div>
-            </div>
-            <div class="card-title">Last 30 Days — Daily Revenue (INR)</div>
+            <div class="section-header"><div class="section-title">Daily revenue</div><span class="section-meta">Last 30 days · INR</span></div>
             <div class="chart-container" id="revenue-chart">
-              <div class="empty-state">Loading chart...</div>
+              <div class="empty-state">Loading chart…</div>
             </div>
           </div>
-          <div class="card" style="margin-top:16px;">
-            <div class="section-header"><div class="section-title">Daily Orders (Last 30 Days)</div></div>
+          <div class="card">
+            <div class="section-header"><div class="section-title">Daily orders</div><span class="section-meta">Last 30 days</span></div>
             <div class="chart-container" id="orders-chart">
-              <div class="empty-state">Loading chart...</div>
+              <div class="empty-state">Loading chart…</div>
             </div>
           </div>
         </div>
@@ -394,15 +721,15 @@
         <div class="page" id="page-settings">
           <!-- Shop Info -->
           <div class="card">
-            <div class="card-title">Shop Information</div>
+            <div class="card-title">Shop</div>
             <div class="settings-section">
               <div class="settings-row">
                 <div><div class="settings-label" id="set-shop-name">—</div><div class="settings-desc" id="set-shop-url">—</div></div>
               </div>
               <div class="settings-row" style="flex-direction:column; align-items:flex-start; gap:12px;">
-                <div class="settings-label">Scan to print poster</div>
+                <div><div class="settings-label">Scan to print poster</div><div class="settings-desc">Put this at your counter so customers can send files from their phone.</div></div>
                 <div id="qr-preview-wrap"></div>
-                <button id="qr-download" class="btn" onclick="downloadQr()">Download poster (PNG)</button>
+                <button id="qr-download" class="btn" onclick="downloadQr()"><svg class="icon"><use href="#i-download"/></svg>Download poster (PNG)</button>
                 <span id="qr-status" class="settings-desc" role="status"></span>
               </div>
             </div>
@@ -410,21 +737,38 @@
 
           <!-- Printer -->
           <div class="card">
-            <div class="card-title">Printer Settings</div>
+            <div class="card-title">Printers</div>
             <div class="settings-section">
               <div class="settings-row">
-                <div><div class="settings-label">Default Printer</div><div class="settings-desc">Overrides Windows system default</div><div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;"><button class="btn btn-sm btn-primary" id="btn-print-test" onclick="printTestPage('bw')">Test print: B&amp;W QR poster</button><button class="btn btn-sm btn-primary" id="btn-print-test-color" onclick="printTestPage('color')">Test print: colour QR poster</button></div><div class="settings-desc">Prints your shop name and QR on an A4 poster for the counter. Use colour only on a colour printer.</div><div class="settings-desc" id="printer-test-result"></div></div>
-                <select id="printer-select" style="width:200px;" onchange="saveLocalSettings()">
+                <div><div class="settings-label">Black &amp; white printer</div><div class="settings-desc">Used for B&amp;W jobs, and for colour jobs when no colour printer is set.</div></div>
+                <select id="printer-select" style="width:230px;" onchange="saveLocalSettings()" aria-label="Black and white printer">
                   <option value="">Use System Default</option>
                 </select>
               </div>
               <div class="settings-row">
-                <div><div class="settings-label">Auto-Print</div><div class="settings-desc">Print jobs immediately without manual approval</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-autoprint" onchange="saveRemoteSettings()"><div class="toggle-slider"></div></label>
+                <div><div class="settings-label">Colour printer</div><div class="settings-desc">Used for colour jobs and the colour poster test print.</div></div>
+                <select id="color-printer-select" style="width:230px;" onchange="saveLocalSettings()" aria-label="Colour printer">
+                  <option value="">Same as black &amp; white</option>
+                </select>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Test print</div>
+                  <div class="settings-desc">Prints your shop name and QR on an A4 counter poster. Use colour only on a colour printer.</div>
+                  <div class="settings-actions">
+                    <button class="btn btn-sm btn-primary" id="btn-print-test" onclick="printTestPage('bw')"><svg class="icon"><use href="#i-printer"/></svg>B&amp;W QR poster</button>
+                    <button class="btn btn-sm" id="btn-print-test-color" onclick="printTestPage('color')"><svg class="icon"><use href="#i-printer"/></svg>Colour QR poster</button>
+                  </div>
+                  <div class="settings-desc" id="printer-test-result" role="status"></div>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div><div class="settings-label">Auto-print</div><div class="settings-desc">Print paid jobs immediately, without approving each one.</div></div>
+                <label class="toggle"><input type="checkbox" id="toggle-autoprint" onchange="saveRemoteSettings()" aria-label="Auto-print"><div class="toggle-slider"></div></label>
               </div>
               <div class="settings-row" id="sim-mode-row" style="display:none;">
-                <div><div class="settings-label" style="color:#d97706;">🧪 Simulation Mode</div><div class="settings-desc">When ON, jobs are saved to Desktop folder instead of printing. Turn OFF to print for real.</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-simulation" onchange="saveRemoteSettings()"><div class="toggle-slider"></div></label>
+                <div><div class="settings-label sim-label">Simulation mode</div><div class="settings-desc">When on, jobs are saved to a Desktop folder instead of printing. Turn off to print for real.</div></div>
+                <label class="toggle"><input type="checkbox" id="toggle-simulation" onchange="saveRemoteSettings()" aria-label="Simulation mode"><div class="toggle-slider"></div></label>
               </div>
             </div>
           </div>
@@ -432,43 +776,46 @@
           <!-- Pricing -->
           <div class="card">
             <div class="section-header">
-              <div class="card-title" style="margin:0;">Pricing (per page, INR)</div>
-              <button class="btn btn-sm btn-primary" onclick="saveRemoteSettings()" id="btn-save-remote">💾 Save Pricing</button>
+              <div class="card-title" style="margin:0;">Pricing per page (INR)</div>
+              <button class="btn btn-sm btn-primary" onclick="saveRemoteSettings()" id="btn-save-remote">Save pricing</button>
             </div>
             <div class="settings-section">
               <div class="settings-row">
-                <div><div class="settings-label">B&W Price per Page</div><div class="settings-desc" id="bw-current-price"></div></div>
-                <input type="number" id="price-bw" step="0.5" min="0" style="width:100px;" />
+                <div><div class="settings-label">Black &amp; white</div><div class="settings-desc" id="bw-current-price"></div></div>
+                <input type="number" id="price-bw" step="0.5" min="0" style="width:110px;" aria-label="Black and white price per page" />
               </div>
               <div class="settings-row">
-                <div><div class="settings-label">Color Price per Page</div><div class="settings-desc" id="color-current-price"></div></div>
-                <input type="number" id="price-color" step="0.5" min="0" style="width:100px;" />
+                <div><div class="settings-label">Colour</div><div class="settings-desc" id="color-current-price"></div></div>
+                <input type="number" id="price-color" step="0.5" min="0" style="width:110px;" aria-label="Colour price per page" />
               </div>
             </div>
           </div>
 
-          <!-- Optional Features -->
+          <!-- Appearance & alerts -->
           <div class="card">
             <div class="section-header">
-              <div class="card-title" style="margin:0;">Optional Features</div>
-              <button class="btn btn-sm btn-primary" onclick="saveLocalSettings()" id="btn-save-local">💾 Save</button>
+              <div class="card-title" style="margin:0;">Appearance and alerts</div>
+              <span class="save-hint" id="local-save-status" role="status"></span>
             </div>
             <div class="settings-section">
               <div class="settings-row">
-                <div><div class="settings-label">🌙 Dark Theme</div><div class="settings-desc">Toggle between dark and light interface</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-dark" onchange="applyTheme()"><div class="toggle-slider"></div></label>
+                <div><div class="settings-label">Theme</div><div class="settings-desc">Light is the default. Dark is easier on the eyes at night.</div></div>
+                <div class="seg" role="group" aria-label="Theme">
+                  <button type="button" id="theme-light" aria-pressed="true" onclick="setTheme(false, true)"><svg class="icon"><use href="#i-sun"/></svg>Light</button>
+                  <button type="button" id="theme-dark" aria-pressed="false" onclick="setTheme(true, true)"><svg class="icon"><use href="#i-moon"/></svg>Dark</button>
+                </div>
               </div>
               <div class="settings-row">
-                <div><div class="settings-label">🔔 Sound Notification for New Orders</div><div class="settings-desc">Plays a beep when a new job arrives</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-sound"><div class="toggle-slider"></div></label>
+                <div><div class="settings-label">Sound for new orders</div><div class="settings-desc">Plays a chime when a new job arrives.</div></div>
+                <label class="toggle"><input type="checkbox" id="toggle-sound" onchange="saveLocalSettings()" aria-label="Sound for new orders"><div class="toggle-slider"></div></label>
               </div>
               <div class="settings-row">
-                <div><div class="settings-label">🖨️ Printer Health Check</div><div class="settings-desc">Refresh Windows printer status every 15 seconds. Some drivers cannot detect an unplugged cable.</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-printer-health"><div class="toggle-slider"></div></label>
+                <div><div class="settings-label">Printer health check</div><div class="settings-desc">Checks the Windows printer status every 15 seconds. Some drivers cannot detect an unplugged cable.</div></div>
+                <label class="toggle"><input type="checkbox" id="toggle-printer-health" onchange="saveLocalSettings()" aria-label="Printer health check"><div class="toggle-slider"></div></label>
               </div>
               <div class="settings-row">
-                <div><div class="settings-label">Auto-launch on Windows Startup</div><div class="settings-desc">Start the agent automatically when you log in</div></div>
-                <label class="toggle" id="startup-toggle"><input type="checkbox" id="toggle-autolaunch"><div class="toggle-slider"></div></label>
+                <div><div class="settings-label">Start with Windows</div><div class="settings-desc">Open the agent automatically when you log in.</div></div>
+                <label class="toggle" id="startup-toggle"><input type="checkbox" id="toggle-autolaunch" onchange="saveLocalSettings()" aria-label="Start with Windows"><div class="toggle-slider"></div></label>
                 <button type="button" class="btn" id="startup-settings" hidden onclick="window.api.openStartupApps()">Open Windows settings</button>
               </div>
             </div>
@@ -479,18 +826,15 @@
             <div class="card-title">Connection</div>
             <div class="settings-section">
               <div class="settings-row">
-                <div><div class="settings-label">API Endpoint</div><div class="settings-desc">https://www.scanitprintit.in/api</div></div>
-              </div>
-              <div class="settings-row">
-                <div><div class="settings-label">Status</div></div>
+                <div><div class="settings-label">Server</div><div class="settings-desc">https://www.scanitprintit.in/api</div></div>
                 <span id="set-conn-status" class="badge badge-success">Paired</span>
               </div>
               <div class="settings-row">
                 <div><div class="settings-label">Support diagnostics</div><div class="settings-desc">Print errors and printer status sync automatically. Documents and passwords are excluded.</div></div>
                 <span id="diagnostic-status" class="settings-desc">Checking…</span>
               </div>
-              <div style="padding:0 4px;">
-                <button id="settings-sign-out" class="btn btn-danger" onclick="doSignOut(this)">Sign out</button>
+              <div>
+                <button id="settings-sign-out" class="btn btn-danger" onclick="doSignOut(this)"><svg class="icon"><use href="#i-logout"/></svg>Sign out</button>
               </div>
             </div>
           </div>
@@ -498,36 +842,67 @@
           <!-- Software Update -->
           <div class="card">
             <div class="section-header">
-              <div class="card-title" style="margin:0;">Software Update</div>
-              <button class="btn btn-sm btn-primary" id="btn-check-update" onclick="checkForUpdates()">🔍 Check for Updates</button>
+              <div class="card-title" style="margin:0;">Software update</div>
+              <button class="btn btn-sm" id="btn-check-update" onclick="checkForUpdates()"><svg class="icon"><use href="#i-refresh"/></svg>Check for updates</button>
             </div>
             <p class="settings-desc" id="store-updates-description" hidden>Microsoft Store delivers updates for this app.</p>
             <div class="settings-section">
               <div class="settings-row">
-                <div><div class="settings-label">Current Version</div><div class="settings-desc" id="current-version">Loading...</div></div>
+                <div><div class="settings-label">Current version</div><div class="settings-desc" id="current-version">Loading...</div></div>
               </div>
               <div id="update-status-row" class="settings-row" style="display:none; flex-direction:column; align-items:flex-start; gap:8px;">
-                <div id="update-status-text" style="font-size:0.9rem;"></div>
+                <div id="update-status-text"></div>
               </div>
               <div id="update-progress-wrap" style="display:none; padding:0 4px 8px;">
-                <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">Downloading update... <span id="update-percent">0</span>%</div>
-                <div style="background:var(--border-subtle); border-radius:4px; height:6px; overflow:hidden;">
-                  <div id="update-progress-bar" style="height:100%; width:0%; background:var(--success); transition:width 0.3s;"></div>
-                </div>
+                <div class="settings-desc" style="margin-bottom:6px;">Downloading update… <span id="update-percent">0</span>%</div>
+                <div class="progress"><div id="update-progress-bar"></div></div>
               </div>
-              <div id="update-install-wrap" style="display:none; padding:0 4px;">
-                <button class="btn btn-primary" onclick="installUpdate()">⬆️ Restart &amp; Install Update</button>
+              <div id="update-install-wrap" style="display:none;">
+                <button class="btn btn-primary" onclick="installUpdate()">Restart and install update</button>
               </div>
             </div>
           </div>
         </div>
 
-      </div><!-- /main -->
+      </main><!-- /main -->
     </div><!-- /layout -->
+
+    <!-- Printer slots popup (opened from the sidebar gear) -->
+    <div id="printer-modal" class="modal" hidden onclick="if (event.target === this) closePrinterModal()">
+      <section class="modal-card pm-card" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+        <header class="pm-head">
+          <div class="pm-title"><h2 id="pm-title">Printers</h2><span>Which printer does what</span></div>
+          <div class="pm-ready"><span id="pm-ready-text">Checking…</span><div class="pm-bar"><div id="pm-ready-bar"></div></div></div>
+          <button type="button" class="icon-btn" id="pm-refresh" title="Refresh printers" aria-label="Refresh printers" onclick="refreshPrinterModal()"><svg class="icon"><use href="#i-refresh"/></svg></button>
+          <button type="button" class="icon-btn" title="Close" aria-label="Close" onclick="closePrinterModal()"><svg class="icon"><use href="#i-x"/></svg></button>
+        </header>
+        <div class="pm-row" id="pm-row-bw">
+          <div class="pm-icon"><svg class="icon"><use href="#i-printer"/></svg></div>
+          <div class="pm-name"><strong>Black &amp; White</strong><span id="pm-bw-state">A4 · B&amp;W jobs</span></div>
+          <select id="pm-bw" onchange="printerModalChanged()" aria-label="Black and white printer"></select>
+          <button type="button" class="icon-btn" id="pm-bw-test" title="Print a B&amp;W test poster" aria-label="Print a black and white test poster" onclick="printerModalTest('bw')"><svg class="icon"><use href="#i-printer"/></svg></button>
+          <button type="button" class="icon-btn" id="pm-bw-settings" title="Open Windows printer settings" aria-label="Open Windows settings for the black and white printer" onclick="openPrinterPrefs('bw')"><svg class="icon"><use href="#i-gear"/></svg></button>
+        </div>
+        <div class="pm-row" id="pm-row-color">
+          <div class="pm-icon color"><svg class="icon"><use href="#i-printer"/></svg></div>
+          <div class="pm-name"><strong>Colour</strong><span id="pm-color-state">A4 · colour jobs</span></div>
+          <select id="pm-color" onchange="printerModalChanged()" aria-label="Colour printer"></select>
+          <button type="button" class="icon-btn" id="pm-color-test" title="Print a colour test poster" aria-label="Print a colour test poster" onclick="printerModalTest('color')"><svg class="icon"><use href="#i-printer"/></svg></button>
+          <button type="button" class="icon-btn" id="pm-color-settings" title="Open Windows printer settings" aria-label="Open Windows settings for the colour printer" onclick="openPrinterPrefs('color')"><svg class="icon"><use href="#i-gear"/></svg></button>
+        </div>
+        <footer class="pm-foot">
+          <span id="pm-msg" role="status"></span>
+          <button type="button" class="btn btn-primary" id="pm-save" disabled onclick="savePrinterModal()">Save settings</button>
+        </footer>
+      </section>
+    </div>
   </div><!-- /main-app -->
 </div><!-- /app -->
 
 <script>
+// Paint the saved theme before anything loads (light by default).
+try { if (localStorage.getItem('sip-theme') === 'dark') document.body.classList.add('dark-theme'); } catch {}
+
 // ─── State ───────────────────────────────────────────────────────────────────
 const state = {
   page: 'dashboard',
@@ -559,6 +934,17 @@ function statusBadge(status) {
   return `<span class="badge ${s.cls}">${s.label}</span>`;
 }
 
+// Order codes are 8 characters (the customer sees all of them). The counter
+// only needs the last 3, which match the end of the customer's code.
+function shortOrder(orderNumber) {
+  const full = String(orderNumber ?? '');
+  return full.length > 3 ? full.slice(-3) : full;
+}
+
+function orderLabel(orderNumber) {
+  return `<span title="Order ${escapeHtml(orderNumber ?? '')}">#${escapeHtml(shortOrder(orderNumber))}</span>`;
+}
+
 function formatINR(n) {
   return '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
 }
@@ -572,8 +958,26 @@ function timeAgo(dateStr) {
 }
 
 // ─── Navigation ───────────────────────────────────────────────────────────────
+const PAGE_HEADINGS = {
+  dashboard: ['Dashboard', 'Today at your print counter'],
+  queue: ['Print queue', 'Jobs waiting, printing or needing attention'],
+  history: ['History', 'Past orders, with filters and CSV export'],
+  stats: ['Stats', 'How your counter did this month'],
+  settings: ['Settings', 'Printers, pricing, appearance and updates'],
+};
+
+// Nav items are focusable; Enter or Space opens them like a click.
+document.addEventListener('keydown', event => {
+  const item = event.target.closest?.('.nav-item');
+  if (item && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); item.click(); }
+});
+
 function navigate(page) {
   state.page = page;
+  const [title, subtitle] = PAGE_HEADINGS[page] || [page, ''];
+  document.getElementById('page-title').textContent = title;
+  document.getElementById('page-subtitle').textContent = subtitle;
+  document.getElementById('main-content').scrollTop = 0;
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + page).classList.add('active');
@@ -588,17 +992,43 @@ let accessBusy = false;
 let trialClock = null;
 let trialTimer = null;
 
-function showTrialForm(active) {
-  if (accessBusy) return;
-  document.getElementById('pair-form').hidden = active;
-  document.getElementById('trial-options').hidden = active || document.getElementById('trial-options').dataset.support === 'true';
-  document.getElementById('trial-form').hidden = !active;
+// ─── Onboarding popup ─────────────────────────────────────────────────────────
+const ONBOARDING_STEP = { connect: 1, details: 1, pair: 1, confirm: 2, printers: 3, ready: 4 };
+// Set after a sign-in or trial in this window, so "Confirm" can show its details.
+let onboardingContext = null;
+
+function showOnboarding(view) {
+  const screen = document.getElementById('pair-screen');
+  screen.style.display = 'flex';
+  screen.classList.toggle('standalone', document.getElementById('main-app').style.display === 'none');
+  for (const el of screen.querySelectorAll('.onb-view')) el.hidden = el.dataset.view !== view;
+  const step = ONBOARDING_STEP[view] || 1;
+  for (const item of document.querySelectorAll('#onb-steps li')) {
+    const number = Number(item.dataset.step);
+    item.classList.toggle('done', number < step);
+    item.classList.toggle('current', number === step);
+  }
+  const options = document.getElementById('trial-options');
+  options.hidden = options.dataset.support === 'true';
   document.getElementById('pair-error').hidden = true;
-  if (active) showTrialPayoutMethod();
-  document.getElementById(active ? 'trial-name' : 'pair-input').focus();
+  if (view === 'details') showTrialPayoutMethod();
+  if (view === 'confirm') paintOnboardingConfirm();
+  if (view === 'printers') void loadOnboardingPrinters();
+  if (view === 'ready') void loadOnboardingReady();
+  const focus = { connect: 'signin-id', details: 'trial-name', pair: 'pair-input' }[view];
+  if (focus) document.getElementById(focus).focus();
 }
 
-async function submitAccess(button, pendingText, action) {
+function hideOnboarding() {
+  document.getElementById('pair-screen').style.display = 'none';
+}
+
+function showTrialForm(active) {
+  if (accessBusy) return;
+  showOnboarding(active ? 'details' : 'connect');
+}
+
+async function submitAccess(button, pendingText, action, path) {
   if (accessBusy) return;
   accessBusy = true;
   const label = button.textContent;
@@ -611,6 +1041,7 @@ async function submitAccess(button, pendingText, action) {
       showPairError(result.error || 'Could not connect. Please try again.');
       return;
     }
+    onboardingContext = { path, trial: result.trial || null, shopName: result.shop?.name || null };
     if (result.trial) showTrialStatus(result.trial, Date.now());
     await init();
   } catch {
@@ -622,23 +1053,34 @@ async function submitAccess(button, pendingText, action) {
   }
 }
 
+async function doSignIn() {
+  const shopId = document.getElementById('signin-id').value.trim();
+  const password = document.getElementById('signin-password').value;
+  await submitAccess(document.getElementById('signin-btn'), 'Verifying…', async () => {
+    const result = await window.api.signIn({ shopId, password });
+    if (result.success) document.getElementById('signin-password').value = '';
+    return result;
+  }, 'signin');
+}
+
 async function doPair() {
   const code = document.getElementById('pair-input').value.trim();
-  await submitAccess(document.getElementById('pair-btn'), 'Pairing…', () => window.api.pair(code));
+  await submitAccess(document.getElementById('pair-btn'), 'Pairing…', () => window.api.pair(code), 'pair');
 }
 
 async function doTrial(resume = false) {
   const form = document.getElementById('trial-form');
   const method = document.getElementById('trial-payout-method').value;
+  const payout = method === 'bank' ? {
+    method,
+    accountHolder: document.getElementById('trial-account-holder').value,
+    accountNumber: document.getElementById('trial-account-number').value,
+    ifsc: document.getElementById('trial-ifsc').value,
+  } : method === 'upi' ? { method, upiId: document.getElementById('trial-upi').value } : null;
   const info = resume ? { resume } : {
     shopName: document.getElementById('trial-name').value,
     phone: document.getElementById('trial-phone').value,
-    payout: method === 'bank' ? {
-      method,
-      accountHolder: document.getElementById('trial-account-holder').value,
-      accountNumber: document.getElementById('trial-account-number').value,
-      ifsc: document.getElementById('trial-ifsc').value,
-    } : { method, upiId: document.getElementById('trial-upi').value },
+    ...(payout ? { payout } : {}),
   };
   const button = document.getElementById(resume ? 'trial-resume' : 'trial-btn');
   await submitAccess(button, resume ? 'Reconnecting…' : 'Starting trial…', async () => {
@@ -648,21 +1090,159 @@ async function doTrial(resume = false) {
       showTrialPayoutMethod();
     }
     return result;
-  });
+  }, 'trial');
 }
 
 function showTrialPayoutMethod() {
-  const useBank = document.getElementById('trial-payout-method').value === 'bank';
-  document.getElementById('trial-upi-fields').hidden = useBank;
-  document.getElementById('trial-upi').disabled = useBank;
+  const method = document.getElementById('trial-payout-method').value;
+  const upi = document.getElementById('trial-upi-fields');
+  upi.hidden = method !== 'upi';
+  document.getElementById('trial-upi').disabled = method !== 'upi';
   const bankFields = document.getElementById('trial-bank-fields');
-  bankFields.hidden = !useBank;
-  for (const input of bankFields.querySelectorAll('input')) input.disabled = !useBank;
+  bankFields.hidden = method !== 'bank';
+  for (const input of bankFields.querySelectorAll('input')) input.disabled = method !== 'bank';
 }
 
 function showPairError(msg) {
   const el = document.getElementById('pair-error');
-  el.textContent = msg; el.hidden = false;
+  el.textContent = msg; el.hidden = !msg;
+}
+
+function paintOnboardingConfirm() {
+  const context = onboardingContext || {};
+  const isTrial = context.path === 'trial' && context.trial;
+  document.getElementById('onb-trial-stats').hidden = !isTrial;
+  if (isTrial) {
+    const { trial } = context;
+    const hours = Math.max(1, Math.round((Date.parse(trial.endsAt) - (trial.serverTime || Date.now())) / 3_600_000));
+    document.getElementById('onb-confirm-title').textContent = 'Your free trial is ready';
+    document.getElementById('onb-confirm-lead').textContent = 'Try real printing with your own printer. Every feature is on.';
+    document.getElementById('onb-trial-time').textContent = `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+    // Trials started under the earlier unlimited offer have no print limit.
+    document.getElementById('onb-trial-prints').textContent = Number.isFinite(trial.printLimit) ? String(trial.printLimit) : 'Unlimited';
+    document.getElementById('onb-confirm-note').textContent = 'Time and prints left always show at the top of the agent.';
+  } else {
+    const name = context.shopName || document.getElementById('sidebar-shop-name')?.textContent || 'your shop';
+    document.getElementById('onb-confirm-title').textContent = 'Shop connected';
+    document.getElementById('onb-confirm-lead').textContent = `This PC now receives print orders for ${name}.`;
+    document.getElementById('onb-confirm-note').textContent = 'Next, choose the printers this PC should use.';
+  }
+}
+
+function fillPrinterSelect(select, printers, selected, firstOption) {
+  select.innerHTML = '';
+  if (firstOption) select.append(new Option(firstOption.label, firstOption.value));
+  for (const name of printers) select.append(new Option(name, name));
+  if (selected && !printers.includes(selected)) select.append(new Option(`${selected} (not installed)`, selected));
+  select.value = selected || (firstOption ? firstOption.value : printers[0] || '');
+}
+
+async function paintOnboardingPrinterStatus(kind) {
+  const select = document.getElementById(`onb-${kind}-printer`);
+  const status = document.getElementById(`onb-${kind}-status`);
+  const name = select.value || (kind === 'color' ? document.getElementById('onb-bw-printer').value : '');
+  if (!name) { status.className = 'onb-status'; status.textContent = 'No printer'; return; }
+  try {
+    const health = await window.api.getPrinterHealth(name);
+    const tone = { idle: 'ok', unknown: 'ok', busy: 'ok', warning: 'warn', disabled: '' }[health.state] ?? 'bad';
+    status.className = `onb-status ${tone}`;
+    status.textContent = tone === 'ok' ? 'Ready' : health.label;
+    status.title = health.label;
+  } catch {
+    status.className = 'onb-status'; status.textContent = 'Unknown';
+  }
+}
+
+async function loadOnboardingPrinters() {
+  const message = document.getElementById('onb-printer-msg');
+  message.textContent = '';
+  const [list, settings] = await Promise.all([window.api.getPrinters(), window.api.getSettings()]);
+  const printers = list.printers || [];
+  const bw = document.getElementById('onb-bw-printer');
+  const color = document.getElementById('onb-color-printer');
+  fillPrinterSelect(bw, printers, settings.selectedPrinter || list.defaultPrinter || printers[0]);
+  fillPrinterSelect(color, printers, settings.colorPrinter, { label: 'Same as black & white', value: '' });
+  const none = printers.length === 0;
+  document.getElementById('onb-printer-lead').textContent = none
+    ? 'No printers were found on this PC. Install the printer in Windows (it should print a Windows test page), then come back to this step from Settings.'
+    : `We found ${printers.length} ${printers.length === 1 ? 'printer' : 'printers'} on this PC. Print a test page to check each one.`;
+  for (const id of ['onb-bw-test', 'onb-color-test']) {
+    document.getElementById(id).disabled = none;
+    document.getElementById(id).textContent = 'Test Print';
+  }
+  await Promise.all([paintOnboardingPrinterStatus('bw'), paintOnboardingPrinterStatus('color')]);
+}
+
+function saveOnboardingPrinterChoice() {
+  return window.api.saveSettings({
+    selectedPrinter: document.getElementById('onb-bw-printer').value,
+    colorPrinter: document.getElementById('onb-color-printer').value,
+  });
+}
+
+async function onboardingPrinterChanged() {
+  await saveOnboardingPrinterChoice();
+  for (const id of ['onb-bw-test', 'onb-color-test']) document.getElementById(id).textContent = 'Test Print';
+  await Promise.all([paintOnboardingPrinterStatus('bw'), paintOnboardingPrinterStatus('color')]);
+}
+
+async function onboardingTestPrint(variant) {
+  const button = document.getElementById(`onb-${variant}-test`);
+  const message = document.getElementById('onb-printer-msg');
+  const buttons = ['onb-bw-test', 'onb-color-test'].map(id => document.getElementById(id));
+  buttons.forEach(item => { item.disabled = true; });
+  button.textContent = 'Sending…';
+  message.textContent = '';
+  try {
+    await saveOnboardingPrinterChoice();
+    const result = await window.api.printTestPage(variant);
+    button.textContent = result.success ? 'Sent. Test again' : 'Test Print';
+    message.textContent = result.success
+      ? `Windows accepted the ${variant === 'color' ? 'colour' : 'B&W'} QR poster. Check the printer for the page.`
+      : result.error;
+  } catch (error) {
+    button.textContent = 'Test Print';
+    message.textContent = error.message;
+  } finally {
+    buttons.forEach(item => { item.disabled = false; });
+  }
+}
+
+async function saveOnboardingPrinters() {
+  try { await saveOnboardingPrinterChoice(); } catch {}
+  showOnboarding('ready');
+}
+
+async function loadOnboardingReady() {
+  document.getElementById('onb-ready-msg').textContent = '';
+  try {
+    const qr = await window.api.getShopQr();
+    if (qr.success) document.getElementById('onb-qr').src = qr.dataUrl;
+  } catch {}
+}
+
+async function downloadPoster(variant) {
+  const button = document.getElementById(`onb-dl-${variant}`);
+  const message = document.getElementById('onb-ready-msg');
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Preparing…';
+  try {
+    const result = await window.api.savePosterPdf(variant);
+    message.textContent = result.success ? 'Poster saved.' : result.cancelled ? '' : result.error;
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+async function finishOnboarding() {
+  try { await window.api.completeOnboarding(); } catch {}
+  onboardingContext = null;
+  hideOnboarding();
+  if (typeof loadSettings === 'function' && state.page === 'settings') void loadSettings();
 }
 
 async function doSignOut(button) {
@@ -695,11 +1275,11 @@ async function showPairingRequired(message) {
   trialTimer = trialClock = null;
   dashboardRefreshTimer = diagnosticRefreshTimer = printerMonitor = null;
   document.getElementById('main-app').style.display = 'none';
-  document.getElementById('pair-screen').style.display = 'flex';
   const auth = await window.api.getAuthState();
   document.getElementById('trial-options').dataset.support = String(auth.diagnosticsOnly);
   document.getElementById('trial-resume').hidden = !auth.canResumeTrial;
-  showTrialForm(false);
+  onboardingContext = null;
+  showOnboarding('connect');
   showPairError(message);
 }
 
@@ -707,26 +1287,85 @@ function paintTrialCountdown() {
   const banner = document.getElementById('trial-banner');
   banner.hidden = !trialClock;
   if (!trialClock) return;
-  const minutes = Math.max(0, Math.ceil((trialClock.endsAt - (Date.now() + trialClock.offset)) / 60000));
-  const days = Math.ceil(minutes / 1440);
-  const hours = Math.ceil(minutes / 60);
-  let label = 'Trial ended';
-  if (minutes > 1440) label = `Free trial · ${days} days left`;
-  else if (minutes > 60) label = `Free trial · ${hours} hours left`;
-  else if (minutes > 0) label = `Free trial · ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`;
+  const msLeft = Math.max(0, trialClock.endsAt - (Date.now() + trialClock.offset));
+  const minutes = Math.ceil(msLeft / 60000);
+  let label = 'Ended';
+  if (minutes > 2880) label = `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h`;
+  else if (minutes > 0) label = `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   document.getElementById('trial-countdown').textContent = label;
+  // 24-hour trials since the print cap; older unlimited trials ran 3 days.
+  const totalMs = trialClock.printLimit ? 86_400_000 : 3 * 86_400_000;
+  document.getElementById('trial-time-bar').style.width = `${Math.min(100, (msLeft / totalMs) * 100)}%`;
+  const timeMeter = document.getElementById('trial-time-meter');
+  timeMeter.classList.toggle('low', minutes <= 60);
   const end = new Date(trialClock.endsAt).toLocaleString('en-IN', {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata',
   });
-  document.getElementById('trial-end').textContent = minutes
-    ? `Ends ${end} IST · No payment required for test prints.`
-    : 'New QR orders are paused. You can finish existing print jobs.';
+  timeMeter.title = minutes
+    ? `Free trial ends ${end} IST. No payment required for test prints.`
+    : 'Free trial ended. New QR orders are paused; you can finish existing print jobs.';
+  const printsMeter = document.getElementById('trial-prints-meter');
+  // Older servers and unlimited trials send no print counts: show time only.
+  printsMeter.hidden = trialClock.printsLeft === null;
+  if (trialClock.printsLeft !== null) {
+    document.getElementById('trial-prints').textContent = `${trialClock.printsLeft} of ${trialClock.printLimit}`;
+    document.getElementById('trial-prints-bar').style.width = `${(trialClock.printsLeft / trialClock.printLimit) * 100}%`;
+    printsMeter.classList.toggle('low', trialClock.printsLeft <= 2);
+    printsMeter.title = 'Free prints left in your trial (sheets, any size or colour)';
+  }
+}
+
+// ─── Top bar: agent status, shop ID and sync ──────────────────────────────────
+function paintSyncLabel() {
+  const el = document.getElementById('ah-sync');
+  const version = state.version ? ` · v${escapeHtml(state.version)}` : '';
+  if (state.cachedAt) { el.innerHTML = `Offline · saved ${timeAgo(state.cachedAt)}${version}`; return; }
+  if (!state.lastSyncedAt) { el.innerHTML = `Syncing…${version}`; return; }
+  const ago = Date.now() - state.lastSyncedAt < 60000 ? 'now' : timeAgo(state.lastSyncedAt);
+  el.innerHTML = `Synced <b>${ago}</b>${version}`;
+}
+setInterval(paintSyncLabel, 30000);
+
+async function syncNow() {
+  const button = document.getElementById('btn-sync-now');
+  if (button.disabled) return;
+  button.disabled = true;
+  button.classList.add('spin');
+  try {
+    await Promise.all([loadDashboard(), refreshPrinterHealth()]);
+    if (state.page === 'history') await loadHistory();
+    if (state.page === 'stats') await loadMonthlyStats();
+  } finally {
+    button.classList.remove('spin');
+    button.disabled = false;
+  }
+}
+
+function paintShopId(slug) {
+  if (!slug) return;
+  state.shopSlug = slug;
+  document.getElementById('ah-shop-id').textContent = slug;
+}
+
+async function copyShopId() {
+  const button = document.getElementById('ah-copy');
+  if (!state.shopSlug) return;
+  try {
+    await navigator.clipboard.writeText(state.shopSlug);
+    button.textContent = 'Copied';
+  } catch {
+    button.textContent = 'Copy failed';
+  }
+  setTimeout(() => { button.textContent = 'Copy'; }, 1500);
 }
 
 function showTrialStatus(trial, receivedAt) {
   const endsAt = Date.parse(trial?.endsAt);
   trialClock = !trial?.convertedAt && Number.isFinite(endsAt) && Number.isFinite(trial?.serverTime)
-    ? { endsAt, offset: trial.serverTime - receivedAt }
+    ? { endsAt, offset: trial.serverTime - receivedAt,
+      // Older servers send no print counts; the banner then shows time only.
+      printsLeft: Number.isFinite(trial.printLimit) && Number.isFinite(trial.printsUsed) ? Math.max(0, trial.printLimit - trial.printsUsed) : null,
+      printLimit: trial.printLimit }
     : null;
   paintTrialCountdown();
 }
@@ -735,6 +1374,7 @@ function updateRendererReadiness(result) {
   const ready = result.status === 'ready';
   const failed = result.status === 'failed';
   document.getElementById('engine-banner').style.display = ready ? 'none' : 'flex';
+  document.getElementById('engine-banner').classList.toggle('warn', failed);
   document.getElementById('engine-message').textContent = failed
     ? `Printing paused: ${result.error || 'The print engine check failed.'} Queued orders have not been claimed.`
     : 'Checking the print engine. Customer orders will wait until it is ready.';
@@ -761,6 +1401,10 @@ function updateConnectivity({ online, apiReachable }) {
   const lbl = document.getElementById('label-internet');
   if (online) { dot.className = 'dot green'; lbl.textContent = 'Online'; }
   else { dot.className = 'dot red'; lbl.textContent = apiReachable === false ? 'API Down' : 'Offline'; }
+  document.getElementById('agent-pill').className = `ah-pill ${online ? 'online' : 'offline'}`;
+  const pillText = online ? 'Agent online' : apiReachable === false ? 'Server unreachable' : 'Agent offline';
+  document.getElementById('agent-pill-text').textContent = pillText;
+  document.getElementById('agent-pill').title = pillText;
   document.getElementById('offline-banner').style.display = online ? 'none' : 'flex';
 }
 
@@ -788,9 +1432,13 @@ function startPrinterMonitor() {
 }
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
+let dashboardRequest = 0;
 async function loadDashboard() {
+  // Refresh timer, Sync now and retries can overlap: only the newest answer is painted.
+  const request = ++dashboardRequest;
   try {
     const data = await window.api.getDashboard();
+    if (request !== dashboardRequest) return;
     state.dashboardData = data;
     if ('trial' in data) showTrialStatus(data.trial, data._cached ? data._cachedAt : Date.now());
 
@@ -818,10 +1466,13 @@ async function loadDashboard() {
     // Shop info
     if (data.shop) {
       document.getElementById('sidebar-shop-name').textContent = data.shop.name;
-      document.getElementById('titlebar-shop').textContent = data.shop.name + ' — Agent';
+      document.getElementById('sidebar-shop-name').title = data.shop.name;
       state.shopName = data.shop.name;
-      state.shopSlug = data.shop.slug;
+      paintShopId(data.shop.slug);
     }
+    state.cachedAt = data._cached ? data._cachedAt : null;
+    if (!data._cached) state.lastSyncedAt = Date.now();
+    paintSyncLabel();
 
     // Today's orders table
     renderOrderTable('today-table-wrap', t.orders || []);
@@ -830,7 +1481,8 @@ async function loadDashboard() {
     renderQueue(data.queue || []);
 
   } catch (err) {
-    document.getElementById('today-table-wrap').innerHTML = `<div class="empty-state">⚠️ ${err.message}</div>`;
+    if (request !== dashboardRequest) return;
+    document.getElementById('today-table-wrap').innerHTML = emptyState('alert', escapeHtml(err.message), 'error');
   }
 }
 
@@ -843,28 +1495,28 @@ document.addEventListener('visibilitychange', refreshVisibleDashboard);
 function renderOrderTable(wrapperId, orders) {
   const wrap = document.getElementById(wrapperId);
   if (!orders.length) {
-    wrap.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div>No orders yet</div>';
+    wrap.innerHTML = emptyState('inbox', 'No orders yet. New orders from your QR code show up here.');
     return;
   }
   const rows = orders.map(o => {
     const isDanger = ['NEEDS_ATTENTION'].includes(o.status);
     const isCancelled = o.status.startsWith('CANCELLED');
-    const style = isCancelled ? 'text-decoration:line-through; opacity:0.5;' : '';
-    const name = o.customerName ? `<span style="font-weight:600;color:var(--text-primary);">${escapeHtml(o.customerName)}</span>` : '<span style="color:var(--text-muted);">—</span>';
-    return `<tr class="${isDanger ? 'danger-row' : ''}" style="${style}">
-      <td class="primary">#${o.orderNumber}</td>
-      <td>${name}</td>
+    const name = o.customerName ? escapeHtml(o.customerName) : '<span style="color:var(--text-muted);">—</span>';
+    const mode = o.settings?.mode === 'COLOR' ? 'Colour' : 'B&amp;W';
+    return `<tr class="${isDanger ? 'danger-row' : ''} ${isCancelled ? 'cancelled-row' : ''}">
+      <td class="primary">${orderLabel(o.orderNumber)}</td>
+      <td class="customer">${name}</td>
       <td>${o.pageCount ?? '—'}</td>
-      <td>${o.settings?.mode || 'BW'} / ${o.settings?.copies || 1}x</td>
+      <td>${mode} · ${o.settings?.copies || 1}×</td>
       <td>${formatINR(o.totalAmount)}</td>
-      <td>${statusBadge(o.status)}</td>
+      <td><span class="status-cell">${statusBadge(o.status)}${isDanger && o.id ? `<button class="icon-btn retry" type="button" title="Retry and print again" aria-label="Retry order ${escapeHtml(shortOrder(o.orderNumber))}" onclick="retryJob('${escapeHtml(o.id)}', this)"><svg class="icon"><use href="#i-refresh"/></svg></button>` : ''}</span></td>
       <td>${new Date(o.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</td>
     </tr>`;
   }).join('');
-  wrap.innerHTML = `<table>
+  wrap.innerHTML = `<div class="table-wrap"><table>
     <thead><tr><th>Order</th><th>Customer</th><th>Pages</th><th>Mode</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead>
     <tbody>${rows}</tbody>
-  </table>`;
+  </table></div>`;
 }
 
 // ─── Queue ────────────────────────────────────────────────────────────────────
@@ -874,7 +1526,7 @@ function renderQueue(jobs) {
   const active = jobs.filter(j => ['AWAITING_APPROVAL','PAID_QUEUED','PRINTING','NEEDS_ATTENTION'].includes(j.status));
 
   if (!active.length) {
-    el.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div>Queue is empty — no pending jobs</div>';
+    el.innerHTML = emptyState('check', 'Queue is empty — no pending jobs');
     badge.style.display = 'none';
     return;
   }
@@ -885,29 +1537,30 @@ function renderQueue(jobs) {
     const isFailed = j.status === 'NEEDS_ATTENTION';
     const needsApproval = j.status === 'AWAITING_APPROVAL';
     const isSim = j.status === 'SIMULATED_PRINTED' || j.simulationEnabled;
-    const dotColor = isPrinting ? 'var(--accent)' : isFailed ? 'var(--danger)' : 'var(--info)';
     const modeChip = j.settings?.mode === 'COLOR'
-      ? `<span class="queue-chip chip-color">Color</span>`
-      : `<span class="queue-chip chip-bw">B&W</span>`;
-    const simChip = isSim ? `<span class="queue-chip chip-sim">SIM</span>` : '';
-    const customerTag = j.customerName ? `<span style="font-size:11px;color:var(--accent);font-weight:600;">👤 ${escapeHtml(j.customerName)}</span>` : '';
+      ? `<span class="queue-chip chip-color">Colour</span>`
+      : `<span class="queue-chip chip-bw">B&amp;W</span>`;
+    const simChip = isSim ? `<span class="queue-chip chip-sim">Simulated</span>` : '';
+    const stateChip = isPrinting ? '<span class="queue-chip chip-color">Printing…</span>'
+      : isFailed ? '<span class="queue-chip badge-danger">Failed</span>'
+      : needsApproval ? '<span class="queue-chip badge-warning">Needs approval</span>'
+      : '<span class="queue-chip badge-info">Queued</span>';
+    const customerTag = j.customerName ? `<span class="queue-customer"><svg class="icon"><use href="#i-user"/></svg>${escapeHtml(j.customerName)}</span>` : '';
     const failure = isFailed && state.diagnosticHistory.find(event => event.orderId === j.id && event.code === 'ATTEMPT_FAILED');
-    return `<div class="queue-item ${isPrinting ? 'printing' : ''} ${isFailed ? 'failed' : ''} ${isSim ? 'simulated' : ''}">
-      <div class="queue-status-dot" style="background:${dotColor};${isPrinting ? 'box-shadow:0 0 6px '+dotColor : ''}"></div>
+    return `<div class="queue-item ${isPrinting ? 'printing' : ''} ${isFailed ? 'failed' : ''} ${needsApproval ? 'approval' : ''} ${isSim ? 'simulated' : ''}">
       <div class="queue-info">
-        <div class="queue-order">#${j.orderNumber} ${customerTag}</div>
+        <div class="queue-order">${orderLabel(j.orderNumber)} ${customerTag}</div>
         <div class="queue-file">${escapeHtml(j.files?.[0]?.originalName || 'Unknown file')}</div>
-        ${failure ? `<div class="queue-file" style="color:var(--danger);">${escapeHtml(failure.stage)}: ${escapeHtml(failure.message)}</div>` : ''}
+        ${failure ? `<div class="queue-file queue-error">${escapeHtml(failure.stage)}: ${escapeHtml(failure.message)}</div>` : ''}
       </div>
       <div class="queue-meta">
-        ${modeChip} ${simChip}
-        ${needsApproval ? '<span class="queue-chip badge-warning">Needs approval</span>' : ''}
-        <span class="queue-chip chip-bw">${j.pageCount}p × ${j.settings?.copies||1}</span>
+        ${stateChip} ${modeChip} ${simChip}
+        <span class="queue-chip chip-bw">${j.pageCount} ${j.pageCount === 1 ? 'page' : 'pages'} × ${j.settings?.copies||1}</span>
         <span class="queue-time">${timeAgo(j.createdAt)}</span>
       </div>
       <div class="queue-actions">
         ${needsApproval ? `<button class="btn btn-sm btn-primary" onclick="approveJob('${j.id}', this)">Approve print</button>` : ''}
-        ${isFailed ? `<button class="btn btn-sm btn-primary" onclick="retryJob('${j.id}')">Retry</button>` : ''}
+        ${isFailed ? `<button class="btn btn-sm btn-primary" onclick="retryJob('${j.id}', this)">Retry</button>` : ''}
         ${!isPrinting ? `<button class="btn btn-sm btn-danger" onclick="cancelJob('${j.id}')">Cancel</button>` : ''}
       </div>
     </div>`;
@@ -925,11 +1578,19 @@ async function approveJob(id, button) {
   }
 }
 
-async function retryJob(id) {
-  const result = await window.api.retryJob(id);
-  if (!result.success) { alert(result.error); return; }
-  addAlert('🔄 Order requeued on the server');
-  loadDashboard();
+async function retryJob(id, button) {
+  if (button) button.disabled = true;
+  try {
+    const result = await window.api.retryJob(id);
+    if (!result.success) { alert(result.error); return; }
+    addAlert('Order sent back to the print queue. It prints again shortly.');
+    await loadDashboard();
+    if (state.page === 'history') void loadHistory();
+  } catch {
+    alert('Could not retry this order. Check your connection and try again.');
+  } finally {
+    if (button?.isConnected) button.disabled = false;
+  }
 }
 
 async function cancelJob(id) {
@@ -953,7 +1614,7 @@ async function loadHistory() {
     const orders = data.orders || [];
     renderOrderTable('history-table-wrap', orders);
   } catch (err) {
-    document.getElementById('history-table-wrap').innerHTML = `<div class="empty-state">⚠️ ${err.message}</div>`;
+    document.getElementById('history-table-wrap').innerHTML = emptyState('alert', escapeHtml(err.message), 'error');
   }
 }
 
@@ -993,7 +1654,7 @@ function renderOrdersChart(days) {
     const h = Math.max(4, Math.round((d.count / max) * 120));
     const isToday = d.date === today;
     return `<div class="chart-bar-wrap" title="${d.count} orders on ${d.date}">
-      <div class="chart-bar ${isToday ? 'today' : ''}" style="height:${h}px; background: var(--success);"></div>
+      <div class="chart-bar orders ${isToday ? 'today' : ''}" style="height:${h}px;"></div>
       <div class="chart-label">${d.date.slice(5)}</div>
     </div>`;
   }).join('');
@@ -1015,7 +1676,6 @@ async function loadSettings() {
   document.getElementById('toggle-sound').checked = s.soundEnabled;
   document.getElementById('toggle-printer-health').checked = s.printerHealthEnabled;
   document.getElementById('toggle-autolaunch').checked = s.autoLaunch;
-  document.getElementById('toggle-dark').checked = !document.body.classList.contains('light-theme');
 
   // Shop info
   const auth = await window.api.getAuthState();
@@ -1045,6 +1705,7 @@ async function loadSettings() {
     opt.selected = true;
     sel.appendChild(opt);
   }
+  fillPrinterSelect(document.getElementById('color-printer-select'), printers, s.colorPrinter, { label: 'Same as black & white', value: '' });
   void refreshPrinterHealth();
 
   // Load remote settings (current pricing)
@@ -1081,12 +1742,10 @@ async function saveLocalSettings() {
     printerHealthEnabled: document.getElementById('toggle-printer-health').checked,
     autoLaunch:           document.getElementById('toggle-autolaunch').checked,
     selectedPrinter:      document.getElementById('printer-select').value,
-    darkTheme:            document.getElementById('toggle-dark').checked,
+    colorPrinter:         document.getElementById('color-printer-select').value,
   });
   await refreshPrinterHealth();
-  const btn = document.getElementById('btn-save-local');
-  btn.textContent = '✅ Saved!';
-  setTimeout(() => btn.textContent = '💾 Save', 2000);
+  flashSaved('local-save-status', 'Saved');
 }
 
 async function saveRemoteSettings() {
@@ -1106,13 +1765,187 @@ async function saveRemoteSettings() {
   document.getElementById('bw-current-price').textContent = `Current: ₹${bwVal}/page`;
   document.getElementById('color-current-price').textContent = `Current: ₹${colorVal}/page`;
   const btn = document.getElementById('btn-save-remote');
-  btn.textContent = '✅ Saved!';
-  setTimeout(() => btn.textContent = '💾 Save Pricing', 2000);
+  btn.textContent = 'Saved';
+  setTimeout(() => btn.textContent = 'Save pricing', 2000);
 }
 
-function applyTheme() {
-  const isDark = document.getElementById('toggle-dark').checked;
-  document.body.classList.toggle('light-theme', !isDark);
+// Light is the default. The choice is cached locally so the next start paints
+// in the right theme before settings load, and saved in the agent's settings.
+function setTheme(dark, save = false) {
+  document.body.classList.toggle('dark-theme', dark);
+  try { localStorage.setItem('sip-theme', dark ? 'dark' : 'light'); } catch {}
+  for (const [id, pressed] of [['theme-light', !dark], ['theme-dark', dark]]) {
+    document.getElementById(id)?.setAttribute('aria-pressed', String(pressed));
+  }
+  if (save) {
+    window.api.saveSettings({ darkTheme: dark })
+      .then(() => flashSaved('local-save-status', 'Saved'))
+      .catch(() => flashSaved('local-save-status', 'Could not save'));
+  }
+}
+
+let savedHintTimer = null;
+function flashSaved(id, text) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text;
+  clearTimeout(savedHintTimer);
+  savedHintTimer = setTimeout(() => { el.textContent = ''; }, 2000);
+}
+
+function emptyState(icon, html, tone = '') {
+  return `<div class="empty-state ${tone}"><div class="empty-icon"><svg class="icon"><use href="#i-${icon}"/></svg></div><div>${html}</div></div>`;
+}
+
+// ─── Printer slots popup ──────────────────────────────────────────────────────
+const printerModal = { saved: { bw: '', color: '' }, busy: false };
+const HEALTHY = ['idle', 'unknown', 'busy'];
+
+function printerModalChoice() {
+  return { bw: document.getElementById('pm-bw').value, color: document.getElementById('pm-color').value };
+}
+
+async function openPrinterModal() {
+  document.getElementById('printer-modal').hidden = false;
+  document.getElementById('pm-msg').textContent = '';
+  await refreshPrinterModal(true);
+  document.getElementById('pm-bw').focus();
+}
+
+function closePrinterModal() {
+  document.getElementById('printer-modal').hidden = true;
+  document.getElementById('btn-printer-settings').focus();
+}
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !document.getElementById('printer-modal').hidden) closePrinterModal();
+});
+
+// Reloads installed printers and their Windows status. Unsaved choices are kept
+// unless reset is true (opening the popup starts from the saved settings).
+async function refreshPrinterModal(reset = false) {
+  const button = document.getElementById('pm-refresh');
+  button.classList.add('spin');
+  button.disabled = true;
+  try {
+    const [list, settings] = await Promise.all([window.api.getPrinters(), window.api.getSettings()]);
+    printerModal.saved = { bw: settings.selectedPrinter || '', color: settings.colorPrinter || '' };
+    const current = reset ? printerModal.saved : printerModalChoice();
+    const printers = list.printers || [];
+    fillPrinterSelect(document.getElementById('pm-bw'), printers, current.bw, { label: 'Choose a printer…', value: '' });
+    fillPrinterSelect(document.getElementById('pm-color'), printers, current.color, { label: 'Same as black & white', value: '' });
+    if (!printers.length) document.getElementById('pm-msg').textContent = 'No printers found. Install the printer in Windows, then press refresh.';
+    await paintPrinterModal();
+  } catch {
+    document.getElementById('pm-msg').textContent = 'Could not read the printers on this PC.';
+  } finally {
+    button.classList.remove('spin');
+    button.disabled = false;
+  }
+}
+
+async function slotHealth(name) {
+  if (!name) return null;
+  try { return await window.api.getPrinterHealth(name); }
+  catch { return { state: 'unknown', label: 'Status unavailable' }; }
+}
+
+let printerModalPaint = 0;
+async function paintPrinterModal() {
+  // Quick changes overlap: an older status answer must not overwrite a newer choice.
+  const paintRequest = ++printerModalPaint;
+  const choice = printerModalChoice();
+  const [bwHealth, colorHealth] = await Promise.all([slotHealth(choice.bw), slotHealth(choice.color)]);
+  if (paintRequest !== printerModalPaint) return;
+  const bwReady = !!choice.bw && HEALTHY.includes(bwHealth?.state);
+  const colorReady = choice.color ? HEALTHY.includes(colorHealth?.state) : bwReady;
+  const paint = (kind, name, health, ready, idle) => {
+    const label = document.getElementById(`pm-${kind}-state`);
+    document.getElementById(`pm-row-${kind}`).classList.toggle('needs', !ready);
+    if (!name) { label.className = idle.cls; label.textContent = idle.text; }
+    else if (ready) { label.className = 'ok'; label.textContent = 'Ready'; }
+    else { label.className = health?.state === 'warning' ? 'warn' : 'bad'; label.textContent = health?.label || 'Not ready'; }
+    const target = name || (kind === 'color' ? choice.bw : '');
+    document.getElementById(`pm-${kind}-test`).disabled = !target;
+    document.getElementById(`pm-${kind}-settings`).disabled = !target;
+  };
+  paint('bw', choice.bw, bwHealth, bwReady, { cls: 'warn', text: 'Needs a printer' });
+  paint('color', choice.color, colorHealth, colorReady, { cls: colorReady ? 'ok' : '', text: colorReady ? 'Uses the B&W printer' : 'Uses the B&W printer' });
+  const readyCount = Number(bwReady) + Number(colorReady);
+  const ready = document.querySelector('.pm-ready');
+  ready.classList.toggle('ok', readyCount === 2);
+  document.getElementById('pm-ready-text').textContent = `${readyCount} of 2 ready`;
+  document.getElementById('pm-ready-bar').style.width = `${readyCount * 50}%`;
+  const dirty = choice.bw !== printerModal.saved.bw || choice.color !== printerModal.saved.color;
+  document.getElementById('pm-save').disabled = !dirty || printerModal.busy;
+  const msg = document.getElementById('pm-msg');
+  if (!msg.dataset.sticky) {
+    msg.textContent = !choice.bw ? 'Black & White needs a printer'
+      : dirty ? 'You have unsaved changes'
+      : readyCount === 2 ? 'Both printers are ready' : 'Check the printer marked in amber';
+  }
+}
+
+function printerModalMessage(text) {
+  const msg = document.getElementById('pm-msg');
+  msg.textContent = text;
+  msg.dataset.sticky = '1';
+  setTimeout(() => { delete msg.dataset.sticky; }, 4000);
+}
+
+async function printerModalChanged() {
+  delete document.getElementById('pm-msg').dataset.sticky;
+  await paintPrinterModal();
+}
+
+async function savePrinterModal(quiet = false) {
+  const choice = printerModalChoice();
+  printerModal.busy = true;
+  try {
+    await window.api.saveSettings({ selectedPrinter: choice.bw, colorPrinter: choice.color });
+    printerModal.saved = { ...choice };
+    if (!quiet) printerModalMessage('Saved');
+    void refreshPrinterHealth();
+    if (state.page === 'settings') void loadSettings();
+  } finally {
+    printerModal.busy = false;
+    await paintPrinterModal();
+  }
+}
+
+async function printerModalTest(variant) {
+  const button = document.getElementById(`pm-${variant}-test`);
+  button.disabled = true;
+  button.classList.add('spin');
+  try {
+    // Test prints use the saved printers, so save the current choice first.
+    const choice = printerModalChoice();
+    if (choice.bw !== printerModal.saved.bw || choice.color !== printerModal.saved.color) await savePrinterModal(true);
+    const result = await window.api.printTestPage(variant);
+    printerModalMessage(result.success
+      ? `Sent the ${variant === 'color' ? 'colour' : 'B&W'} QR poster. Check the printer.`
+      : result.error || 'The test print failed.');
+  } catch (error) {
+    printerModalMessage(error.message);
+  } finally {
+    button.classList.remove('spin');
+    button.disabled = false;
+  }
+}
+
+async function openPrinterPrefs(kind) {
+  const choice = printerModalChoice();
+  const name = kind === 'color' ? choice.color || choice.bw : choice.bw;
+  const button = document.getElementById(`pm-${kind}-settings`);
+  if (!name || button.dataset.opening) return;
+  button.dataset.opening = '1';
+  setTimeout(() => { delete button.dataset.opening; }, 2000);
+  try {
+    const result = await window.api.openPrinterSettings(name);
+    if (!result.success) printerModalMessage(result.error);
+  } catch {
+    printerModalMessage('Could not open the Windows printer settings.');
+  }
 }
 
 // ─── Sound Notification (HTML5 Audio) ────────────────────────────────────────
@@ -1172,9 +2005,7 @@ function addAlert(msg, timestamp) {
   state.alertLog.unshift({ msg, time: new Date(timestamp || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) });
   if (state.alertLog.length > 50) state.alertLog.pop();
   const el = document.getElementById('alert-log');
-  el.innerHTML = state.alertLog.map(a => `<div style="padding:6px 0; border-bottom:1px solid var(--border-subtle);">
-    <span style="color:var(--text-muted); font-size:10px; margin-right:8px;">${a.time}</span>${escapeHtml(a.msg)}
-  </div>`).join('');
+  el.innerHTML = state.alertLog.map(a => `<div class="alert-row"><time>${a.time}</time><span>${escapeHtml(a.msg)}</span></div>`).join('');
 }
 
 async function refreshDiagnostics() {
@@ -1213,7 +2044,7 @@ async function printTestPage(variant = 'bw') {
 // ─── Auto-Updater ─────────────────────────────────────────────────────────────
 async function checkForUpdates() {
   const btn = document.getElementById('btn-check-update');
-  if (btn) { btn.textContent = '⏳ Checking...'; btn.disabled = true; }
+  if (btn) { btn.lastChild.textContent = 'Checking…'; btn.disabled = true; }
   setUpdateStatus('checking', 'Checking for updates...');
   try {
     const res = await window.api.checkForUpdates();
@@ -1222,7 +2053,7 @@ async function checkForUpdates() {
     setUpdateStatus('error', `Error: ${err.message}`);
   }
   setTimeout(() => {
-    if (btn) { btn.textContent = '🔍 Check for Updates'; btn.disabled = false; }
+    if (btn) { btn.lastChild.textContent = 'Check for updates'; btn.disabled = false; }
   }, 3000);
 }
 
@@ -1235,7 +2066,7 @@ function setUpdateStatus(type, message) {
   const row = document.getElementById('update-status-row');
   const text = document.getElementById('update-status-text');
   if (!row || !text) return;
-  const colors = { checking: 'var(--text-muted)', available: '#f59e0b', 'up-to-date': 'var(--success)', downloaded: '#10b981', error: '#ef4444' };
+  const colors = { checking: 'var(--text-muted)', available: 'var(--warning)', 'up-to-date': 'var(--success)', downloaded: 'var(--success)', error: 'var(--danger)' };
   row.style.display = '';
   text.style.color = colors[type] || 'var(--text-muted)';
   text.textContent = message;
@@ -1250,14 +2081,14 @@ window.api.onAgentEvent((data) => {
 });
 
 window.api.onNewJob((job) => {
-  addAlert(`📥 New job #${job.orderNumber} arrived (${job.pageCount} pages)${job.customerName ? ' — ' + job.customerName : ''}`);
+  addAlert(`New job #${shortOrder(job.orderNumber)} arrived (${job.pageCount} pages)${job.customerName ? ' — ' + job.customerName : ''}`);
   // Play sound if enabled
   const soundEnabled = document.getElementById('toggle-sound')?.checked;
   if (soundEnabled) playNotificationBeep();
 });
 
 window.api.onJobStatusChange(({ orderNumber, status }) => {
-  addAlert(`🔄 Job #${orderNumber} → ${status}`);
+  addAlert(`Order #${shortOrder(orderNumber)}: ${STATUS_BADGE[status]?.label || status}`);
   refreshVisibleDashboard();
 });
 
@@ -1266,10 +2097,10 @@ window.api.onUpdaterStatus((data) => {
   const { status, version, message } = data;
   const msgMap = {
     checking:  'Checking for updates...',
-    available: `🚀 Update v${version} available! Downloading in background...`,
-    'up-to-date': `✅ You are on the latest version (v${version})`,
-    downloaded: `✅ Update v${version} downloaded. Click to restart!`,
-    error:     `❌ Update error: ${message}`,
+    available: `Update v${version} is available. Downloading in the background…`,
+    'up-to-date': `You are on the latest version (v${version}).`,
+    downloaded: `Update v${version} is ready. Restart to install it.`,
+    error:     `Update error: ${message}`,
   };
   setUpdateStatus(status, msgMap[status] || status);
   if (status === 'downloaded') {
@@ -1290,10 +2121,13 @@ window.api.onUpdaterProgress((data) => {
 
 // ─── Initialise ───────────────────────────────────────────────────────────────
 async function init() {
+  try { setTheme((await window.api.getSettings()).darkTheme === true); } catch {}
   let version = '';
   try {
     version = await window.api.getAppVersion();
     document.getElementById('current-version').textContent = `v${version}`;
+    state.version = version;
+    paintSyncLabel();
   } catch {}
   const auth = await window.api.getAuthState();
   document.getElementById('startup-toggle').hidden = !!auth.storePackage;
@@ -1308,26 +2142,19 @@ async function init() {
   if (!auth.paired) {
     document.getElementById('trial-options').dataset.support = String(auth.diagnosticsOnly);
     document.getElementById('trial-resume').hidden = !auth.canResumeTrial;
-    showTrialForm(false);
-    document.getElementById('pair-screen').style.display = 'flex';
     document.getElementById('main-app').style.display = 'none';
+    showOnboarding('connect');
     return;
   }
 
-  document.getElementById('pair-screen').style.display = 'none';
   document.getElementById('main-app').style.display = 'flex';
+  // A new sign-in or trial continues the onboarding popup over the dashboard.
+  if (auth.onboardingPending) showOnboarding(onboardingContext ? 'confirm' : 'printers');
+  else hideOnboarding();
   try { updateRendererReadiness(await window.api.getRendererReadiness()); }
   catch { updateRendererReadiness({ status: 'failed', error: 'Unable to read print engine status.' }); }
   if (auth.diagnosticsOnly) {
     addAlert('Support mode: automatic order printing is paused. Use Settings → Print test page to test the printer.');
-  }
-
-  // Restore theme
-  const s = await window.api.getSettings();
-  const isDark = s.darkTheme !== false; // default dark
-  document.body.classList.toggle('light-theme', !isDark);
-  if (document.getElementById('toggle-dark')) {
-    document.getElementById('toggle-dark').checked = isDark;
   }
 
   // Date display

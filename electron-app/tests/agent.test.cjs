@@ -31,6 +31,7 @@ function setup(options = {}) {
         apiRequests.push(config.path);
         let result = { status: 200, data: { success: true } };
         if (config.path === '/api/agent/trial' && options.trialRequest) result = options.trialRequest(body);
+        if (config.path === '/api/agent/login' && options.loginRequest) result = options.loginRequest(body);
         if (config.path === '/api/agent/jobs') {
           options.onJobsRequest?.();
           if (options.tokenRejected) result = { status: 401, data: { error: 'Invalid token' } };
@@ -354,6 +355,63 @@ test('an unpaired agent test print falls back to the plain check page', async ()
   const s = setup({ posters });
   assert.equal((await s.agent.printTestPage('color')).success, true);
   assert.equal(posters.length, 0); assert.equal(s.prints, 1);
+  s.agent.stop();
+});
+
+test('signing in with a Shop ID stores the shop and starts onboarding; a rejected password stores nothing', async () => {
+  const bodies = [];
+  const rejected = setup({ saved: {}, loginRequest: body => { bodies.push(body); return { status: 401, data: { error: 'Invalid Shop ID or password.' } }; } });
+  const failed = await rejected.agent.signIn({ shopId: ' krishna-print ', password: 'wrong' });
+  assert.equal(failed.success, false); assert.match(failed.error, /Invalid Shop ID/);
+  assert.equal(rejected.data.token, undefined);
+  assert.equal((await rejected.agent.signIn({ shopId: '', password: '' })).success, false);
+  assert.equal(bodies.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(bodies[0])), { shopId: 'krishna-print', password: 'wrong' });
+  rejected.agent.stop();
+
+  const s = setup({ saved: {}, loginRequest: () => ({ status: 200, data: { success: true, token: 'login-token', shop: { id: 'shop-1', name: 'Krishna Print', slug: 'krishna-print' } } }) });
+  const result = await s.agent.signIn({ shopId: 'krishna-print', password: 'correct horse' });
+  assert.equal(result.success, true); assert.equal(result.shop.name, 'Krishna Print');
+  assert.equal(s.data.token, 'login-token'); assert.equal(s.data.shopSlug, 'krishna-print');
+  assert.equal(s.data.onboardingDone, false);
+  assert.equal(JSON.stringify(s.data).includes('correct horse'), false);
+  assert.equal((await s.agent.signIn({ shopId: 'x', password: 'y' })).success, false);
+  s.agent.stop();
+});
+
+test('a double-clicked sign-in sends one request, so the second cannot replace the first token', async () => {
+  let requests = 0;
+  const s = setup({ saved: {}, loginRequest: () => { requests++; return { status: 200, data: { success: true, token: 'login-token', shop: { id: 'shop-1', name: 'Krishna Print', slug: 'krishna-print' } } }; } });
+  const results = await Promise.all([1, 2, 3].map(() => s.agent.signIn({ shopId: 'krishna-print', password: 'correct horse' })));
+  assert.equal(requests, 1);
+  assert.deepEqual(results.map(result => result.success), [true, false, false]);
+  assert.equal(s.data.token, 'login-token');
+  s.agent.stop();
+});
+
+test('a new trial sends only the shop name and mobile, omits empty payout details and starts onboarding', async () => {
+  const requests = [];
+  const s = setup({ saved: {}, trialRequest: body => {
+    requests.push(body);
+    return { status: 200, data: { success: true, token: 't', shop: { id: 'trial-shop', name: 'Copy Centre', slug: 'copy-centre' }, trial: { endsAt: '2026-12-06T08:00:00Z', serverTime: 1, printLimit: 10, printsUsed: 0 } } };
+  } });
+  const result = await s.agent.startTrial({ shopName: 'Copy Centre', phone: '9000000012' });
+  assert.equal(result.success, true); assert.equal(result.trial.printLimit, 10);
+  assert.deepEqual(Object.keys(requests[0]).sort(), ['key', 'phone', 'shopName']);
+  assert.equal(s.data.onboardingDone, false);
+  s.agent.stop();
+});
+
+test('colour jobs and the colour test print use the colour printer, falling back to the main printer', async () => {
+  const devices = [];
+  const s = setup({ saved: { token: 'paired-token', selectedPrinter: 'Canon LBP2900', colorPrinter: 'Epson L3250' }, print: (_, settings, device) => { devices.push([settings.mode, device]); } });
+  s.job.settings.mode = 'COLOR';
+  await s.poll();
+  assert.equal((await s.agent.printTestPage('color')).success, true);
+  assert.equal((await s.agent.printTestPage('bw')).success, true);
+  delete s.data.colorPrinter;
+  assert.equal((await s.agent.printTestPage('color')).success, true);
+  assert.deepEqual(devices, [['COLOR', 'Epson L3250'], ['COLOR', 'Epson L3250'], ['BW', 'Canon LBP2900'], ['COLOR', 'Canon LBP2900']]);
   s.agent.stop();
 });
 

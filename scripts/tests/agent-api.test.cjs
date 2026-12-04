@@ -42,20 +42,23 @@ test('trial signup encrypts the chosen payout details and supports legacy signup
     findUnique: async ({ where }) => saved.get(where.activationHash)?.trial ?? null,
     count: async () => saved.size,
     create: async ({ data }) => {
-      assert.equal(+data.endsAt - +data.startedAt, 72 * 60 * 60 * 1000);
-      const { name, slug, agents } = data.shop.create;
+      assert.equal(+data.endsAt - +data.startedAt, 24 * 60 * 60 * 1000);
+      const { name, slug, address, agents } = data.shop.create;
       const trial = {
-        phone: data.phone, endsAt: data.endsAt, convertedAt: null,
+        phone: data.phone, startedAt: data.startedAt, endsAt: data.endsAt, convertedAt: null,
         shop: { id: slug, name, slug, agents: [agents.create] },
       };
-      saved.set(data.activationHash, { trial, encrypted: data.payoutDetails });
+      saved.set(data.activationHash, { trial, encrypted: data.payoutDetails, email: data.email, address });
       return trial;
     },
   };
   const route = load('src/app/api/agent/trial/route.ts', {
     '@/lib/shop-trial': shopTrialAccess,
     '@/lib/prisma': {
-      prisma: { shopTrial, $transaction: async callback => callback({ shopTrial, $queryRaw: async () => [] }) },
+      prisma: {
+        shopTrial, $transaction: async callback => callback({ shopTrial, $queryRaw: async () => [] }),
+        order: { aggregate: async () => ({ _sum: { pageCount: 4 } }) },
+      },
     },
   });
   const start = body => route.POST(new Request('https://example.test/api/agent/trial', {
@@ -83,11 +86,31 @@ test('trial signup encrypts the chosen payout details and supports legacy signup
     } else {
       assert.equal(encrypted, null);
     }
-    assert.equal((await (await start({ key, resume: true })).json()).token, response.token);
+    // Trials opened before the cutover constant keep the old, uncapped behaviour.
+    assert.equal(response.trial.printLimit, Date.now() >= +shopTrialAccess.TRIAL_PRINT_CAP_FROM ? 10 : null);
+    assert.equal(response.trial.printsUsed, 0);
+    const resumed = await (await start({ key, resume: true })).json();
+    assert.equal(resumed.token, response.token);
+    assert.equal(resumed.trial.printsUsed, 4);
+    assert.equal(saved.get(hash).email, null);
+    assert.equal(saved.get(hash).address, null);
   }
+  const contactKey = crypto.randomBytes(32).toString('hex');
+  const contact = await start({
+    shopName: 'Contact Copy Centre', phone: '9000000018', key: contactKey,
+    email: ' Owner@Example.TEST ', address: '  Shop 4,\n Station Road ',
+  });
+  assert.equal(contact.status, 200);
+  const contactSaved = saved.get(crypto.createHash('sha256').update(contactKey).digest('hex'));
+  assert.equal(contactSaved.email, 'owner@example.test');
+  assert.equal(contactSaved.address, 'Shop 4, Station Road');
+  saved.delete(crypto.createHash('sha256').update(contactKey).digest('hex'));
   const invalidSignup = { shopName: 'Test Copy Centre', phone: '9000000019', key: crypto.randomBytes(32).toString('hex') };
   for (const payout of [null, { method: 'upi', upiId: 'invalid' }, { method: 'bank', accountNumber: '123456' }]) {
     assert.equal((await start({ ...invalidSignup, payout })).status, 400);
+  }
+  for (const contact of [{ email: 'not-an-email' }, { email: `${'a'.repeat(250)}@x.in` }, { address: 'abc' }, { address: 'Shop\u0007 4 Road' }]) {
+    assert.equal((await start({ ...invalidSignup, ...contact })).status, 400);
   }
   assert.equal(saved.size, methods.length);
 });
@@ -145,6 +168,42 @@ test('QR orders are free only during an active trial and retries do not requeue 
     assert.equal(orders.get(paid.orderId).status, 'AWAITING_PAYMENT');
     assert.equal(orders.get(paid.orderId).settings.trialPrint, undefined);
   }
+});
+
+test('trials started after the cutover are capped at 10 pages; earlier trials are not', async () => {
+  const { TRIAL_PRINT_CAP_FROM, SHOP_TRIAL_MS } = shopTrialAccess;
+  const startedAt = new Date(Math.max(Date.now() - 60_000, +TRIAL_PRINT_CAP_FROM));
+  const cappedTrial = { startedAt, endsAt: new Date(Math.max(Date.now() + 60_000, +startedAt + SHOP_TRIAL_MS)), convertedAt: null };
+  const shop = { status: 'ACTIVE', trial: cappedTrial, autoPrintEnabled: true, pricingTiers: [{ mode: 'BW', pricePerPage: 5 }] };
+  const orders = new Map();
+  let locks = 0;
+  const order = {
+    findUnique: async ({ where }) => orders.get(where.id),
+    aggregate: async () => ({ _sum: { pageCount: [...orders.values()].reduce((sum, o) => sum + o.pageCount, 0) } }),
+    create: async ({ data }) => { const created = { ...data, files: data.files.create }; orders.set(data.id, created); return created; },
+  };
+  const createOrder = load('src/app/api/orders/route.ts', {
+    '@/lib/shop-trial': shopTrialAccess,
+    '@/lib/print-upload-ticket': { readPrintUpload: async (_type, id) => ({
+      id, shopId: agent.shopId, expiresAt: Date.now() + 60_000, originalName: 'test.pdf', storage: 'r2:print-jobs/test.pdf', pages: 3,
+    }) },
+    '@/lib/prisma': { prisma: {
+      shop: { findUnique: async () => shop },
+      order,
+      $transaction: async callback => callback({ order, $queryRaw: async () => { locks++; return []; } }),
+    } },
+  }).POST;
+  const send = copies => { const orderId = crypto.randomUUID(); return createOrder(request({ orderId, shopId: agent.shopId, receipts: [orderId], printMode: 'BW', sides: 'SINGLE', copies })); };
+
+  assert.equal((await send(3)).status, 200); // 9 pages
+  const rejected = await send(1); // 12 pages > 10
+  assert.equal(rejected.status, 409);
+  assert.equal((await rejected.json()).error, 'Free trial print limit reached (9 of 10 prints used).');
+  assert.equal(locks, 2);
+
+  shop.trial = { startedAt: new Date(+TRIAL_PRINT_CAP_FROM - 1), endsAt: new Date(Date.now() + 60_000), convertedAt: null };
+  assert.equal((await send(10)).status, 200);
+  assert.equal(locks, 2);
 });
 
 test('Cashfree checkout rejects pre-existing unpaid orders during the free trial', async () => {
@@ -280,6 +339,7 @@ function cleanupFixture({ status = 'PAID_QUEUED', race = false, cloudFailure = f
     '@/lib/prisma': { prisma: {
       order: { updateMany: async () => ({ count: 0 }) },
       agentDiagnostic: { deleteMany: async () => ({ count: 0 }) },
+      agentLoginAttempt: { deleteMany: async () => ({ count: 0 }) },
       file: {
         findMany: async query => { events.push({ type: 'find', query }); return [file]; },
         updateMany: async query => { events.push({ type: 'clear-locations', query }); },
@@ -735,4 +795,41 @@ test('desktop approval releases only a shop’s own paid orders awaiting approva
   assert.equal((await act(actionsRoute({ ...awaiting, status: 'AWAITING_PAYMENT' }).route, 'approve')).status, 409);
   assert.equal((await act(actionsRoute({ ...awaiting, files: [] }).route, 'approve')).status, 422);
   assert.equal((await act(actionsRoute({ ...awaiting, shopId: 'other-shop' }).route, 'approve')).status, 404);
+});
+
+test('agent sign-in counts every attempt before checking the password, so parallel guesses stay limited', async t => {
+  const previous = process.env.JWT_SECRET;
+  t.after(() => { if (previous === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previous; });
+  process.env.JWT_SECRET = 'test-agent-login';
+  const attempts = new Map();
+  let checks = 0;
+  const agents = [];
+  const route = load('src/app/api/agent/login/route.ts', {
+    '@/lib/passwords': { verifyPassword: async password => { checks++; return password === 'right-password'; } },
+    '@/lib/prisma': { prisma: {
+      // The single upsert returns the post-increment count, as Postgres does atomically.
+      $queryRaw: async (_strings, keyHash) => { attempts.set(keyHash, (attempts.get(keyHash) || 0) + 1); return [{ count: attempts.get(keyHash) }]; },
+      user: { findUnique: async ({ where }) => where.username === 'sharma-xerox'
+        ? { password: 'hash', role: 'SHOP_OWNER', shop: { id: 'shop-1', name: 'Sharma Xerox', slug: 'sharma-xerox' } } : null },
+      agent: { upsert: async args => { agents.push(args); } },
+      agentLoginAttempt: { deleteMany: async ({ where }) => { attempts.delete(where.keyHash); } },
+    } },
+  });
+  const signIn = password => route.POST(new Request('http://localhost/api/agent/login', {
+    method: 'POST', body: JSON.stringify({ shopId: 'sharma-xerox', password }),
+  }));
+
+  const good = await signIn('right-password');
+  assert.equal(good.status, 200);
+  const body = await good.json();
+  assert.match(body.token, /^[a-f0-9]{64}$/);
+  assert.equal(body.shop.slug, 'sharma-xerox');
+  assert.equal(agents.length, 1);
+  assert.equal(attempts.size, 0, 'a successful sign-in clears the counter');
+
+  const burst = await Promise.all(Array.from({ length: 25 }, () => signIn('wrong')));
+  assert.deepEqual(burst.map(r => r.status).sort(), [...Array(10).fill(401), ...Array(15).fill(429)]);
+  assert.equal(checks, 1 + 10, 'only 10 guesses reach the password check');
+  assert.equal((await signIn('right-password')).status, 429);
+  assert.equal((await route.POST(new Request('http://localhost/api/agent/login', { method: 'POST', body: '{}' }))).status, 400);
 });

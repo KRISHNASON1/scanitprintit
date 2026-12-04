@@ -90,9 +90,19 @@ model ShopTrial {
   endsAt         DateTime
   convertedAt    DateTime?
   payoutDetails  String?
+  email          String?
   shop           Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@index([sourceHash])
+}
+
+// Failed Windows-agent sign-ins per owner username and keyed daily network fingerprint.
+model AgentLoginAttempt {
+  keyHash     String   @id
+  count       Int      @default(0)
+  windowStart DateTime
+
+  @@index([windowStart])
 }
 
 model ShopPricingTier {

@@ -25,6 +25,8 @@ export async function GET(req: NextRequest) {
 
     // Diagnostics use receipt time, so an incorrect Windows clock cannot defeat retention.
     await prisma.agentDiagnostic.deleteMany({ where: { receivedAt: { lt: new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000) } } });
+    // Agent sign-in lockouts last 15 minutes; older failure counters are no longer needed.
+    await prisma.agentLoginAttempt.deleteMany({ where: { windowStart: { lt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } } });
 
     // 1. Find expired uploads, excluding active printing.
     const expiredFiles = await prisma.file.findMany({

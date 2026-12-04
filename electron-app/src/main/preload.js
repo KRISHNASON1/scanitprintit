@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('api', {
   // ── Auth ──────────────────────────────────────────────────────────────────
   pair: (code) => ipcRenderer.invoke('auth:pair', code),
   startTrial: (details) => ipcRenderer.invoke('auth:trial', details),
+  signIn: (details) => ipcRenderer.invoke('auth:signIn', details),
+  completeOnboarding: () => ipcRenderer.invoke('onboarding:complete'),
   openTrialPlans: () => ipcRenderer.invoke('trial:plans'),
   unpair: () => ipcRenderer.invoke('auth:unpair'),
   getAuthState: () => ipcRenderer.invoke('auth:getState'),
@@ -26,9 +28,12 @@ contextBridge.exposeInMainWorld('api', {
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
   openStartupApps: () => ipcRenderer.invoke('settings:openStartupApps'),
   getPrinters: () => ipcRenderer.invoke('settings:getPrinters'),
-  getPrinterHealth: () => ipcRenderer.invoke('settings:printerHealth'),
+  getPrinterHealth: (printerName) => ipcRenderer.invoke('settings:printerHealth', printerName),
+  openPrinterSettings: (printerName) => ipcRenderer.invoke('settings:openPrinterSettings', printerName),
   getQrCode: () => ipcRenderer.invoke('settings:getQrCode'),
   downloadQrCode: () => ipcRenderer.invoke('settings:downloadQrCode'),
+  getShopQr: () => ipcRenderer.invoke('settings:getShopQr'),
+  savePosterPdf: (variant) => ipcRenderer.invoke('settings:savePosterPdf', variant),
   exportHistoryCsv: (filters) => ipcRenderer.invoke('history:exportCsv', filters),
 
   // ── Auto-Updater ──────────────────────────────────────────────────────────
