@@ -66,6 +66,13 @@
     .app-banner > div { flex: 1; min-width: 0; }
     .app-banner.accent { background: var(--accent-light); border-bottom-color: var(--accent-ring); }
     .app-banner.warn { background: var(--warning-bg); border-bottom-color: var(--warning-line); color: var(--warning); }
+    /* ── Toast: small confirmation at the bottom right ── */
+    .toast { position: fixed; right: 20px; bottom: 20px; z-index: 400; display: flex; align-items: center; gap: 9px; max-width: 360px; padding: 10px 16px 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.35; background: #2e7d32; color: #fff; box-shadow: var(--shadow-lg); animation: toast-in .18s ease-out; }
+    /* Fixed colours so white text stays readable in both themes. */
+    .toast.error { background: #c62828; }
+    .toast .icon { flex: none; width: 17px; height: 17px; }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
     /* ── Top bar: shop, agent status, trial, sync ── */
     .app-header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; flex: none; background: var(--bg-card); border-bottom: 1px solid var(--border); min-height: 66px; }
     .ah-shop { display: flex; align-items: center; gap: 11px; min-width: 0; }
@@ -161,6 +168,12 @@
     .stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; position: relative; overflow: hidden; box-shadow: var(--shadow-sm); }
     .stat-card .stat-icon { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-light); color: var(--accent-strong); }
     .stat-card.danger { border-color: var(--danger-line); background: var(--danger-bg); }
+    button.stat-eye { border: 0; padding: 0; cursor: pointer; transition: background .15s, color .15s; }
+    button.stat-eye:hover { background: var(--accent); color: var(--on-accent); }
+    button.stat-eye:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .money-mask { display: none; letter-spacing: .06em; color: var(--text-muted); }
+    .money-hidden .money-real { display: none; }
+    .money-hidden .money-mask { display: inline; }
     .stat-card.danger .stat-icon { background: var(--bg-card); color: var(--danger); }
     .stat-label { font-size: 12px; color: var(--text-secondary); font-weight: 500; margin-bottom: 8px; padding-right: 36px; }
     .stat-value { font-size: 26px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -339,17 +352,27 @@
     .onb-status.ok { color: var(--success); } .onb-status.ok::before { background: var(--success); }
     .onb-status.warn { color: var(--warning); } .onb-status.warn::before { background: var(--amber); }
     .onb-status.bad { color: var(--danger); } .onb-status.bad::before { background: var(--danger); }
-    .onb-ready { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 26px; align-items: center; }
-    .onb-qr { background: #fff; border: 1px solid var(--o-line); border-radius: 14px; padding: 12px; width: 200px; height: 200px; display: grid; place-items: center; }
-    .onb-qr img { width: 100%; height: 100%; image-rendering: pixelated; }
-    .onb-ready h2 { font-size: 18px; margin: 0 0 6px; }
+    .onb-posters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .onb-poster-card { margin: 0; padding: 14px; border: 1px solid var(--o-line); border-radius: 14px; background: var(--o-field); display: grid; gap: 10px; justify-items: center; }
+    .onb-poster-card figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; font-size: 13px; }
+    .onb-poster-card figcaption span { color: var(--o-muted); font-size: 12px; }
+    .onb-poster-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+    .onb-poster-actions .onb-btn { min-height: 38px; padding: 0 10px; font-size: 13px; }
+    /* Mirrors the printed poster (src/main/poster.js): template image plus shop name and QR overlays.
+       Positions are the poster's template pixels (1106 × 1422) as percentages. */
+    .poster-preview { position: relative; width: min(100%, 206px); aspect-ratio: 1106 / 1422; background: #fff; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 6px 18px rgba(0,0,0,.12); container-type: inline-size; }
+    .poster-preview .poster-tpl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .poster-preview .poster-name { position: absolute; left: 50%; transform: translateX(-50%); top: 13.783%; height: 5.907%; width: 84.087%; display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-weight: 800; letter-spacing: -0.01em; color: #000; line-height: 1; font-size: 6.297cqw; }
+    .poster-preview .poster-qr { position: absolute; left: 34.901%; top: 28.973%; width: 29.837%; aspect-ratio: 1; background: #fff; }
+    .poster-preview .poster-qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+    .poster-preview .poster-qr img:not([src]) { visibility: hidden; }
     .onb-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
     .onb-actions .onb-btn { width: auto; }
     .onb-msg { min-height: 18px; margin-top: 10px; font-size: 13px; color: var(--o-muted); }
     .onb-card .error-msg { margin-top: 16px; }
     .pair-input { font-size: 22px !important; letter-spacing: 0.3em; text-align: center; font-weight: 700 !important; }
     .error-msg { background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; color: var(--danger); margin-top: 12px; }
-    @media (max-width: 860px) { .onb-card { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); } .onb-rail { gap: 18px; padding: 22px; } .onb-steps { display: flex; flex-wrap: wrap; gap: 8px 18px; } .onb-steps li { height: auto; } .onb-steps li::after { display: none; } .onb-help { display: none; } .onb-connect, .onb-grid2, .onb-ready, .onb-printer { grid-template-columns: 1fr; } .onb-main { padding: 28px 24px 0; } }
+    @media (max-width: 860px) { .onb-card { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); } .onb-rail { gap: 18px; padding: 22px; } .onb-steps { display: flex; flex-wrap: wrap; gap: 8px 18px; } .onb-steps li { height: auto; } .onb-steps li::after { display: none; } .onb-help { display: none; } .onb-connect, .onb-grid2, .onb-printer { grid-template-columns: 1fr; } .onb-main { padding: 28px 24px 0; } }
     @media (max-width: 1080px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .main { padding: 22px 22px 30px; } .queue-item { flex-wrap: wrap; row-gap: 10px; } .queue-info { flex-basis: 100%; } .queue-meta { flex: 1; justify-content: flex-start; } }
 
     /* ── Misc ── */
@@ -500,19 +523,27 @@
         <!-- Step 4: ready -->
         <div class="onb-view" data-view="ready" hidden>
           <h1>Your shop is ready</h1>
-          <p class="onb-lead">Customers scan this QR code to send you files.</p>
-          <div class="onb-ready">
-            <div class="onb-qr"><img id="onb-qr" alt="Your shop QR code"></div>
-            <div>
-              <h2>Put this QR at your counter</h2>
-              <p class="onb-note">Download the A4 poster: black &amp; white for laser printers, colour for colour printers.</p>
-              <div class="onb-actions">
-                <button type="button" class="onb-btn" id="onb-dl-bw" onclick="downloadPoster('bw')">Download B&amp;W poster</button>
-                <button type="button" class="onb-btn" id="onb-dl-color" onclick="downloadPoster('color')">Download colour poster</button>
+          <p class="onb-lead">Print a poster and put it at your counter. Customers scan its QR code to send you files.</p>
+          <img id="onb-qr" alt="" hidden>
+          <div class="onb-posters">
+            <figure class="onb-poster-card">
+              <div class="poster-preview bw" id="poster-bw"><img class="poster-tpl" src="../../resources/qr-poster-template.webp" alt=""><div class="poster-name"></div><div class="poster-qr"><img alt=""></div></div>
+              <figcaption><strong>Black &amp; white</strong><span>For laser printers</span></figcaption>
+              <div class="onb-poster-actions">
+                <button type="button" class="onb-btn" id="onb-print-bw" onclick="printPoster('bw')">Print</button>
+                <button type="button" class="onb-btn" id="onb-dl-bw" onclick="downloadPoster('bw')">Download PDF</button>
               </div>
-              <div class="onb-msg" id="onb-ready-msg" role="status"></div>
-            </div>
+            </figure>
+            <figure class="onb-poster-card">
+              <div class="poster-preview color" id="poster-color"><img class="poster-tpl" src="../../resources/qr-poster-template-color.webp" alt=""><div class="poster-name"></div><div class="poster-qr"><img alt=""></div></div>
+              <figcaption><strong>Colour</strong><span>For colour printers</span></figcaption>
+              <div class="onb-poster-actions">
+                <button type="button" class="onb-btn" id="onb-print-color" onclick="printPoster('color')">Print</button>
+                <button type="button" class="onb-btn" id="onb-dl-color" onclick="downloadPoster('color')">Download PDF</button>
+              </div>
+            </figure>
           </div>
+          <div class="onb-msg" id="onb-ready-msg" role="status"></div>
           <div class="onb-footer"><span></span><button type="button" class="onb-btn primary" onclick="finishOnboarding()">Open Agent</button></div>
         </div>
 
@@ -539,6 +570,8 @@
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
@@ -548,6 +581,7 @@
 
   <!-- Main App -->
   <div id="main-app" style="display:none; flex-direction:column; height:100vh;">
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden><svg class="icon" id="toast-icon"><use href="#i-check"/></svg><span id="toast-text"></span></div>
     <header class="app-header">
       <div class="ah-shop">
         <img src="../../resources/tray-icon.png" alt="" class="ah-logo" onerror="this.style.display='none'">
@@ -627,9 +661,9 @@
           <div class="summary-grid" id="summary-grid">
             <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-file"/></svg></span><div class="stat-label">Orders today</div><div class="stat-value" id="stat-orders">—</div><div class="stat-sub">Total placed</div></div>
             <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-layers"/></svg></span><div class="stat-label">Pages printed</div><div class="stat-value" id="stat-pages">—</div><div class="stat-sub">Sheets used today</div></div>
-            <div class="stat-card"><span class="stat-icon"><svg class="icon"><use href="#i-rupee"/></svg></span><div class="stat-label">Revenue today</div><div class="stat-value" id="stat-revenue">—</div><div class="stat-sub">Gross earnings</div></div>
+            <div class="stat-card money-hidden" id="stat-revenue-card"><button type="button" class="stat-icon stat-eye" id="btn-revenue-eye" onclick="toggleRevenue()" aria-pressed="false" title="Show revenue" aria-label="Show revenue"><svg class="icon"><use href="#i-eye"/></svg></button><div class="stat-label">Revenue today</div><div class="stat-value"><span class="money-real" id="stat-revenue">—</span><span class="money-mask" aria-hidden="true">₹ ••••</span></div><div class="stat-sub">Gross earnings</div></div>
             <div class="stat-card danger" id="stat-failed-card" style="display:none; cursor:pointer;" onclick="navigate('queue')"><span class="stat-icon"><svg class="icon"><use href="#i-alert"/></svg></span><div class="stat-label">Needs attention</div><div class="stat-value" id="stat-failed">0</div><div class="stat-sub">Open the queue to fix</div></div>
-            <div class="stat-card" id="stat-normal-card"><span class="stat-icon"><svg class="icon"><use href="#i-trend"/></svg></span><div class="stat-label">Avg. order value</div><div class="stat-value" id="stat-avg">—</div><div class="stat-sub">Per order</div></div>
+            <div class="stat-card money-hidden" id="stat-normal-card"><span class="stat-icon"><svg class="icon"><use href="#i-trend"/></svg></span><div class="stat-label">Avg. order value</div><div class="stat-value"><span class="money-real" id="stat-avg">—</span><span class="money-mask" aria-hidden="true">₹ ••••</span></div><div class="stat-sub">Per order</div></div>
           </div>
 
           <div class="card">
@@ -873,7 +907,7 @@
         <header class="pm-head">
           <div class="pm-title"><h2 id="pm-title">Printers</h2><span>Which printer does what</span></div>
           <div class="pm-ready"><span id="pm-ready-text">Checking…</span><div class="pm-bar"><div id="pm-ready-bar"></div></div></div>
-          <button type="button" class="icon-btn" id="pm-refresh" title="Refresh printers" aria-label="Refresh printers" onclick="refreshPrinterModal()"><svg class="icon"><use href="#i-refresh"/></svg></button>
+          <button type="button" class="icon-btn" id="pm-refresh" title="Refresh printers" aria-label="Refresh printers" onclick="refreshPrinterModal(false, true)"><svg class="icon"><use href="#i-refresh"/></svg></button>
           <button type="button" class="icon-btn" title="Close" aria-label="Close" onclick="closePrinterModal()"><svg class="icon"><use href="#i-x"/></svg></button>
         </header>
         <div class="pm-row" id="pm-row-bw">
@@ -1214,11 +1248,54 @@ async function saveOnboardingPrinters() {
 }
 
 async function loadOnboardingReady() {
-  document.getElementById('onb-ready-msg').textContent = '';
+  const message = document.getElementById('onb-ready-msg');
+  message.textContent = '';
+  const shopName = (onboardingContext?.shopName || document.getElementById('sidebar-shop-name').textContent || '').trim();
+  document.querySelectorAll('.poster-preview .poster-name').forEach(el => {
+    el.textContent = shopName && shopName !== 'Loading…' ? shopName : 'Your Shop';
+  });
+  fitPosterNames();
   try {
     const qr = await window.api.getShopQr();
-    if (qr.success) document.getElementById('onb-qr').src = qr.dataUrl;
-  } catch {}
+    if (!qr.success) throw new Error(qr.error);
+    document.getElementById('onb-qr').src = qr.dataUrl;
+    document.querySelectorAll('.poster-preview .poster-qr img').forEach(img => { img.src = qr.dataUrl; });
+  } catch {
+    message.textContent = 'Could not draw your QR code yet. The downloaded and printed posters still include it.';
+  }
+}
+
+// Same rule as the printed poster: shrink the shop name until it fits on one line.
+function fitPosterNames() {
+  document.querySelectorAll('.poster-preview .poster-name').forEach(el => {
+    el.style.fontSize = '';
+    if (!el.clientWidth) return;
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    const min = size * 18 / 50;
+    while ((el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) && size > min) {
+      size -= 0.5;
+      el.style.fontSize = `${size}px`;
+    }
+  });
+}
+
+async function printPoster(variant) {
+  const button = document.getElementById(`onb-print-${variant}`);
+  const message = document.getElementById('onb-ready-msg');
+  if (button.disabled) return;
+  button.disabled = true;
+  button.textContent = 'Printing…';
+  try {
+    const result = await window.api.printTestPage(variant);
+    message.textContent = result.success
+      ? `Sent the ${variant === 'color' ? 'colour' : 'black & white'} poster to the printer.`
+      : result.error || 'The poster could not be printed.';
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Print';
+  }
 }
 
 async function downloadPoster(variant) {
@@ -1315,6 +1392,34 @@ function paintTrialCountdown() {
   }
 }
 
+// ─── Toast: small confirmation at the bottom right ────────────────────────────
+let toastTimer = null;
+function showToast(text, ok = true) {
+  const toast = document.getElementById('toast');
+  document.getElementById('toast-text').textContent = text;
+  document.getElementById('toast-icon').innerHTML = `<use href="#${ok ? 'i-check' : 'i-alert'}"/>`;
+  toast.classList.toggle('error', !ok);
+  toast.hidden = false;
+  // Restart the entry animation when a toast replaces another.
+  toast.style.animation = 'none'; void toast.offsetWidth; toast.style.animation = '';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, ok ? 2500 : 4500);
+}
+
+// ─── Revenue privacy: hidden on every start, shown with the eye button ────────
+function toggleRevenue(show) {
+  const card = document.getElementById('stat-revenue-card');
+  const visible = typeof show === 'boolean' ? show : card.classList.contains('money-hidden');
+  card.classList.toggle('money-hidden', !visible);
+  document.getElementById('stat-normal-card').classList.toggle('money-hidden', !visible);
+  const button = document.getElementById('btn-revenue-eye');
+  const label = visible ? 'Hide revenue' : 'Show revenue';
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-pressed', String(visible));
+  button.innerHTML = `<svg class="icon"><use href="#${visible ? 'i-eye-off' : 'i-eye'}"/></svg>`;
+}
+
 // ─── Top bar: agent status, shop ID and sync ──────────────────────────────────
 function paintSyncLabel() {
   const el = document.getElementById('ah-sync');
@@ -1332,9 +1437,15 @@ async function syncNow() {
   button.disabled = true;
   button.classList.add('spin');
   try {
-    await Promise.all([loadDashboard(), refreshPrinterHealth()]);
-    if (state.page === 'history') await loadHistory();
-    if (state.page === 'stats') await loadMonthlyStats();
+    const [dashboard] = await Promise.all([loadDashboard(), refreshPrinterHealth()]);
+    const extra = state.page === 'history' ? await loadHistory()
+      : state.page === 'stats' ? await loadMonthlyStats() : 'ok';
+    if (dashboard === 'error' || extra === 'error') showToast('Sync failed. Check your internet connection and try again.', false);
+    else if (dashboard === 'cached' || extra === 'cached') {
+      showToast(`You're offline. Showing data saved ${state.cachedAt ? timeAgo(state.cachedAt) : 'earlier'}.`, false);
+    } else showToast('Synced. Everything is up to date.');
+  } catch {
+    showToast('Sync failed. Check your internet connection and try again.', false);
   } finally {
     button.classList.remove('spin');
     button.disabled = false;
@@ -1438,7 +1549,8 @@ async function loadDashboard() {
   const request = ++dashboardRequest;
   try {
     const data = await window.api.getDashboard();
-    if (request !== dashboardRequest) return;
+    // A newer load is painting; report this one as fine so callers do not show a false error.
+    if (request !== dashboardRequest) return 'ok';
     state.dashboardData = data;
     if ('trial' in data) showTrialStatus(data.trial, data._cached ? data._cachedAt : Date.now());
 
@@ -1480,9 +1592,11 @@ async function loadDashboard() {
     // Queue
     renderQueue(data.queue || []);
 
+    return data._cached ? 'cached' : 'ok';
   } catch (err) {
-    if (request !== dashboardRequest) return;
+    if (request !== dashboardRequest) return 'ok';
     document.getElementById('today-table-wrap').innerHTML = emptyState('alert', escapeHtml(err.message), 'error');
+    return 'error';
   }
 }
 
@@ -1613,8 +1727,10 @@ async function loadHistory() {
     const data = await window.api.getHistory(filters);
     const orders = data.orders || [];
     renderOrderTable('history-table-wrap', orders);
+    return data._cached ? 'cached' : 'ok';
   } catch (err) {
     document.getElementById('history-table-wrap').innerHTML = emptyState('alert', escapeHtml(err.message), 'error');
+    return 'error';
   }
 }
 
@@ -1627,7 +1743,10 @@ async function loadMonthlyStats() {
     document.getElementById('month-avg').textContent = formatINR(data.avgOrderValue);
     renderRevenueChart(data.dailyRevenue || []);
     renderOrdersChart(data.dailyRevenue || []);
-  } catch {}
+    return 'ok';
+  } catch {
+    return 'error';
+  }
 }
 
 function renderRevenueChart(days) {
@@ -1823,7 +1942,7 @@ document.addEventListener('keydown', event => {
 
 // Reloads installed printers and their Windows status. Unsaved choices are kept
 // unless reset is true (opening the popup starts from the saved settings).
-async function refreshPrinterModal(reset = false) {
+async function refreshPrinterModal(reset = false, announce = false) {
   const button = document.getElementById('pm-refresh');
   button.classList.add('spin');
   button.disabled = true;
@@ -1836,8 +1955,14 @@ async function refreshPrinterModal(reset = false) {
     fillPrinterSelect(document.getElementById('pm-color'), printers, current.color, { label: 'Same as black & white', value: '' });
     if (!printers.length) document.getElementById('pm-msg').textContent = 'No printers found. Install the printer in Windows, then press refresh.';
     await paintPrinterModal();
+    if (announce) {
+      if (list.success === false) showToast('Could not read the printers on this PC.', false);
+      else if (!printers.length) showToast('Refreshed. No printers found on this PC.', false);
+      else showToast(`Printers refreshed. ${printers.length} found, ${document.getElementById('pm-ready-text').textContent}.`);
+    }
   } catch {
     document.getElementById('pm-msg').textContent = 'Could not read the printers on this PC.';
+    if (announce) showToast('Could not refresh the printers. Try again.', false);
   } finally {
     button.classList.remove('spin');
     button.disabled = false;
