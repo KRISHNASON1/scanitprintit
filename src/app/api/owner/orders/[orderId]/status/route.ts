@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import { completePrint, purgeCompletedPrint } from '@/lib/complete-print';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
   try {
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
     // Verify order exists and user owns the shop (if not PLATFORM_ADMIN)
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      include: { shop: true }
+      include: { shop: true, files: true }
     });
 
     if (!order) {
@@ -30,11 +31,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Update order status
-    const updatedOrder = await prisma.order.update({
-      where: { id: orderId },
-      data: { status }
+    if (order.status === 'CANCELLED_REFUNDED') {
+      return NextResponse.json({ error: 'A refunded order cannot be changed.' }, { status: 409 });
+    }
+
+    if (status === 'PAID_QUEUED') {
+      if (order.status !== 'NEEDS_ATTENTION' && order.status !== 'AWAITING_APPROVAL') {
+        return NextResponse.json({ error: 'This order cannot be requeued in its current state' }, { status: 409 });
+      }
+      if (!order.files.length || order.files.some(file => file.status === 'EXPIRED' || file.expiresAt <= new Date() || (!file.cloudinaryUrl && !file.convertedPdfUrl))) {
+        return NextResponse.json({ error: 'The documents have expired or been removed. Upload them again before printing.' }, { status: 422 });
+      }
+    }
+
+    const updated = status === 'PRINTED' ? await completePrint(order, order.shopId) : await prisma.order.updateMany({
+      where: { id: orderId, status: order.status, updatedAt: order.updatedAt,
+        ...(['PAID_QUEUED', 'PRINTING'].includes(status) ? { refunds: { none: {} } } : {}),
+      },
+      data: { status },
     });
+    if (updated.count !== 1) return NextResponse.json({ error: 'The order changed. Refresh before trying again.' }, { status: 409 });
+    if (status === 'PRINTED') purgeCompletedPrint(orderId);
+    const updatedOrder = await prisma.order.findUnique({ where: { id: orderId } });
 
     return NextResponse.json({ success: true, order: updatedOrder });
   } catch (error) {

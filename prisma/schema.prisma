@@ -41,17 +41,33 @@ enum PrintMode {
   COLOR
 }
 
+enum ShopPlan {
+  MONTHLY
+  ANNUAL
+  LIFETIME
+}
+
+enum ShopPayoutStatus {
+  PREPARED
+  PAID
+  VOID
+}
+
 model Shop {
   id                 String   @id @default(uuid())
   name               String
   slug               String   @unique
   address            String?
+  payoutPhone        String?
   status             ShopStatus @default(DRAFT)
   autoPrintEnabled   Boolean  @default(false)
   isTestShop         Boolean  @default(false)
   simulationEnabled  Boolean  @default(false)
   minimumOrderAmount Float    @default(0)
   billingStartDate   DateTime @default(now())
+  billingPlan        ShopPlan?
+  billingDueAt       DateTime?
+  billingAnchorDay   Int?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -60,6 +76,23 @@ model Shop {
   agents             Agent[]
   pairingCodes       PairingCode[]
   user               User?
+  trial              ShopTrial?
+  payouts            ShopPayout[]
+  billingEntries     ShopBillingEntry[]
+}
+
+model ShopTrial {
+  shopId         String   @id
+  phone          String   @unique
+  activationHash String   @unique
+  sourceHash     String
+  startedAt      DateTime
+  endsAt         DateTime
+  convertedAt    DateTime?
+  payoutDetails  String?
+  shop           Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([sourceHash])
 }
 
 model ShopPricingTier {
@@ -83,6 +116,10 @@ model Order {
   status             OrderStatus @default(DRAFT)
   paymentReference   String?     // Cashfree payment_id stored after webhook
   cashfreeOrderId    String?     // Cashfree order_id used to create payment
+  paidAt             DateTime?
+  paymentEnvironment String?
+  paymentIsTest      Boolean?
+  printedAt          DateTime?
   totalAmount        Float       @default(0)
   printSubtotal      Float       @default(0)
   platformCharge     Float       @default(0)
@@ -93,10 +130,70 @@ model Order {
 
   shop               Shop        @relation(fields: [shopId], references: [id])
   files              File[]
+  payoutItems        ShopPayoutItem[]
+  refunds            OrderRefund[]
 
   @@index([shopId])
   @@index([status])
   @@index([cashfreeOrderId])
+  @@index([shopId, paidAt])
+  @@index([paidAt])
+}
+
+model OrderRefund {
+  id               String   @id
+  orderId          String
+  paymentReference String?
+  amountPaise      Int
+  refundedAt       DateTime
+  order            Order    @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+}
+
+model ShopPayout {
+  id                String           @id @default(uuid())
+  shopId            String
+  status            ShopPayoutStatus @default(PREPARED)
+  throughDate       DateTime
+  amountPaise       Int
+  transferReference String?          @unique
+  transferredAt     DateTime?
+  createdAt         DateTime         @default(now())
+  createdBy         String
+  closedAt          DateTime?
+  closedBy          String?
+  shop              Shop             @relation(fields: [shopId], references: [id])
+  items             ShopPayoutItem[]
+
+  @@index([shopId, createdAt])
+}
+
+model ShopPayoutItem {
+  payoutId    String
+  orderId     String
+  amountPaise Int
+  payout      ShopPayout @relation(fields: [payoutId], references: [id])
+  order       Order      @relation(fields: [orderId], references: [id])
+
+  @@id([payoutId, orderId])
+  @@index([orderId])
+}
+
+model ShopBillingEntry {
+  id             String    @id @default(uuid())
+  shopId         String
+  plan           ShopPlan
+  amountPaise    Int?
+  reference      String?   @unique
+  receivedAt     DateTime?
+  periodStart    DateTime?
+  nextDueAt      DateTime?
+  createdAt      DateTime  @default(now())
+  recordedBy     String
+  shop           Shop      @relation(fields: [shopId], references: [id])
+
+  @@index([shopId, createdAt])
 }
 
 model File {
@@ -122,6 +219,30 @@ model Agent {
   lastSeenAt      DateTime    @default(now())
 
   shop            Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  diagnostics     AgentDiagnostic[]
+}
+
+model AgentDiagnostic {
+  agentId    String
+  id         String
+  shopId     String
+  timestamp  DateTime
+  receivedAt DateTime @default(now())
+  version    String
+  level      String
+  stage      String
+  code       String
+  message    String
+  orderId    String?
+  attemptId  String?
+  fileId     String?
+  data       Json
+  agent      Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@id([agentId, id])
+  @@index([shopId, receivedAt])
+  @@index([orderId, receivedAt])
+  @@index([receivedAt])
 }
 
 model PairingCode {

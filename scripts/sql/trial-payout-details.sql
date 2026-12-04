@@ -1,0 +1,1 @@
+ALTER TABLE "ShopTrial" ADD COLUMN IF NOT EXISTS "payoutDetails" TEXT;

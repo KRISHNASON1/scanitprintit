@@ -1,77 +1,78 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { randomBytes } from 'node:crypto';
+import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import crypto from 'crypto';
+import { readPrintUpload, type PreparedPrint } from '@/lib/print-upload-ticket';
+import { shopAcceptsOrders, shopOrderAccessSelect, shopOrderClosedMessage, trialState } from '@/lib/shop-trial';
 
-export async function POST(req: NextRequest) {
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
+
+export async function POST(request: Request) {
   try {
-    const { shopId, files, printMode, sides, copies } = await req.json();
-
-    if (!shopId || !files || files.length === 0) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    const { shopId, orderId, receipts, printMode, sides, copies } = await request.json();
+    if (typeof shopId !== 'string' || typeof orderId !== 'string' || !uuid.test(orderId) ||
+        !Array.isArray(receipts) || receipts.length === 0 ||
+        !Number.isSafeInteger(copies) || copies < 1) {
+      return error('Check your files and print settings, then try again.', 400);
     }
+
+    const files = await Promise.all(receipts.map(token => readPrintUpload<PreparedPrint>('ready', token)));
+    if (files.some(file => !file || file.shopId !== shopId || file.expiresAt <= Date.now())) {
+      return error('An upload expired. Please add the file again.', 422);
+    }
+    const ready = files as PreparedPrint[];
+    const fileIds = new Set(ready.map(file => file.id));
+    if (fileIds.size !== ready.length) return error('Each upload can only be used once per order.', 400);
+
+    const findPrevious = async () => {
+      const previous = await prisma.order.findUnique({
+        where: { id: orderId },
+        select: { id: true, shopId: true, orderNumber: true, totalAmount: true, files: { select: { id: true } } },
+      });
+      return previous && previous.shopId === shopId && previous.files.length === fileIds.size &&
+        previous.files.every(file => fileIds.has(file.id)) ? previous : null;
+    };
+    const respond = (order: { id: string; orderNumber: string; totalAmount: number }) =>
+      NextResponse.json({ success: true, orderId: order.id, orderNumber: order.orderNumber, totalAmount: order.totalAmount });
+
+    const previous = await findPrevious();
+    if (previous) return respond(previous);
+
+    const shop = await prisma.shop.findUnique({ where: { id: shopId }, select: { ...shopOrderAccessSelect, autoPrintEnabled: true, pricingTiers: true } });
+    const now = new Date();
+    if (!shop || !shopAcceptsOrders(shop, now)) return error(shopOrderClosedMessage, 409);
+    const trialPrint = trialState(shop.trial, now) === 'active';
 
     const mode = printMode === 'COLOR' ? 'COLOR' : 'BW';
-    const numCopies = typeof copies === 'number' && copies > 0 ? copies : 1;
     const layout = sides === 'DOUBLE' ? 'DOUBLE' : 'SINGLE';
-
-    // Fetch the shop and its pricing
-    const shop = await prisma.shop.findUnique({
-      where: { id: shopId },
-      include: { pricingTiers: true },
-    });
-
-    if (!shop) {
-      return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
-    }
-
-    // Determine pricing tier
-    const tier = shop.pricingTiers.find((t: any) => t.mode === mode) || shop.pricingTiers[0];
+    const tier = shop.pricingTiers.find(t => t.mode === mode) || shop.pricingTiers[0];
     const pricePerPage = tier?.pricePerPage || 5.0;
+    const pageCount = ready.reduce((pages, file) => pages + file.pages, 0) * copies;
+    if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 2_147_483_647) {
+      return error('Choose fewer copies or split the files into separate orders.', 400);
+    }
+    const totalAmount = trialPrint ? 0 : Math.round(pageCount * pricePerPage * 100) / 100;
+    // Use the existing print queue so installed agents can process trial jobs.
+    const status = trialPrint ? (shop.autoPrintEnabled ? 'PAID_QUEUED' : 'AWAITING_APPROVAL') : 'AWAITING_PAYMENT';
 
-    let totalDocumentPages = 0;
-    const fileRecords = files.map((f: any) => {
-      totalDocumentPages += f.pages;
-      return {
-        originalName: f.originalName,
-        cloudinaryUrl: f.cloudinaryUrl,
-        status: 'UPLOADED',
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours expiry
-      };
-    });
-
-    const printSubtotal = totalDocumentPages * pricePerPage * numCopies;
-    const totalAmount = printSubtotal; // Platform charge excluded for now
-
-    const orderNumber   = crypto.randomBytes(4).toString('hex').toUpperCase();
-    // Status always starts as AWAITING_PAYMENT.
-    // It only advances to PAID_QUEUED or AWAITING_APPROVAL via the Cashfree webhook
-    // after a confirmed successful payment.
-    const initialStatus = 'AWAITING_PAYMENT';
-
-    // Create order and files
     const order = await prisma.order.create({
       data: {
-        orderNumber,
-        shopId,
-        status: initialStatus,
-        pageCount: totalDocumentPages * numCopies,
-        printSubtotal,
-        totalAmount,
-        settings: { mode, sides: layout, copies: numCopies },
-        files: {
-          create: fileRecords,
-        },
+        id: orderId, orderNumber: randomBytes(4).toString('hex').toUpperCase(),
+        shopId, status, pageCount, printSubtotal: totalAmount, totalAmount,
+        settings: { mode, sides: layout, copies, ...(trialPrint ? { trialPrint } : {}) },
+        files: { create: ready.map(file => ({
+          id: file.id, originalName: file.originalName, cloudinaryUrl: file.storage,
+          expiresAt: new Date(file.expiresAt),
+        })) },
       },
+    }).catch(async (cause: unknown) => {
+      if (!cause || typeof cause !== 'object' || !('code' in cause) || cause.code !== 'P2002') throw cause;
+      return findPrevious();
     });
 
-    return NextResponse.json({
-      success: true,
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      totalAmount: order.totalAmount,
-    });
-  } catch (error: any) {
-    console.error('Order creation error:', error);
-    return NextResponse.json({ error: 'Failed to create order' }, { status: 500 });
+    return order ? respond(order) : error('These files were already used in another order. Add them again to start a new one.', 409);
+  } catch (cause) {
+    console.error('Order creation failed', { errorType: cause instanceof Error ? cause.name : undefined });
+    return error('The order could not be created. Please try again.', 500);
   }
 }

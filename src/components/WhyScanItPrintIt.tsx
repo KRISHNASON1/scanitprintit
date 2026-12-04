@@ -396,7 +396,7 @@ export default function WhyScanItPrintIt() {
           </div>
           <div className="benefit-item">
             <div className="benefit-icon"><Banknote size={20} /></div>
-            <div className="benefit-title">₹299/month flat</div>
+            <div className="benefit-title">₹300/month flat</div>
             <div className="benefit-desc">No revenue share. No per-print percentage. You keep 100% of your earnings.</div>
           </div>
           <div className="benefit-item">

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSession } from '@/lib/auth';
+import { getPlatformAdmin } from '@/lib/admin-session';
 import { hashPassword } from '@/lib/passwords';
+import { indiaDay, indiaMidnight, isShopPlan } from '@/lib/shop-finance';
+import { defaultShopPricing } from '@/lib/shop-trial';
 
 function slugify(text: string) {
   return text
@@ -16,15 +18,20 @@ function slugify(text: string) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session || session.role !== 'PLATFORM_ADMIN') {
+    const admin = await getPlatformAdmin();
+    if (!admin) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { name, ownerUsername, ownerPassword } = await req.json();
+    const { name, ownerUsername, ownerPassword, plan, firstDue } = await req.json();
 
-    if (!name || !ownerUsername || !ownerPassword) {
+    if (typeof name !== 'string' || !name.trim() || typeof ownerUsername !== 'string' ||
+        !ownerUsername.trim() || typeof ownerPassword !== 'string' || !ownerPassword.trim()) {
       return NextResponse.json({ error: 'Shop name, owner username, and password are required' }, { status: 400 });
+    }
+    const dueAt = indiaMidnight(firstDue);
+    if (plan && (!isShopPlan(plan) || !dueAt)) {
+      return NextResponse.json({ error: 'Choose a valid plan and first payment date' }, { status: 400 });
     }
 
     // Check if user username already exists
@@ -34,11 +41,12 @@ export async function POST(req: NextRequest) {
     }
 
     // Generate unique slug
-    let slug = slugify(name);
+    const base = slugify(name) || 'print-shop';
+    let slug = base;
     let existing = await prisma.shop.findUnique({ where: { slug } });
     let counter = 1;
     while (existing) {
-      slug = `${slugify(name)}-${counter}`;
+      slug = `${base}-${counter}`;
       existing = await prisma.shop.findUnique({ where: { slug } });
       counter++;
     }
@@ -50,11 +58,12 @@ export async function POST(req: NextRequest) {
         name,
         slug,
         status: 'ACTIVE',
+        ...(isShopPlan(plan) && dueAt ? {
+          billingPlan: plan, billingDueAt: dueAt, billingAnchorDay: Number(indiaDay(dueAt).slice(-2)),
+          billingEntries: { create: { plan, nextDueAt: dueAt, recordedBy: admin.id } },
+        } : {}),
         pricingTiers: {
-          create: [
-            { mode: 'BW', minPages: 1, pricePerPage: 5.0 },
-            { mode: 'COLOR', minPages: 1, pricePerPage: 10.0 }
-          ]
+          create: [...defaultShopPricing],
         },
         user: {
           create: {
@@ -68,7 +77,7 @@ export async function POST(req: NextRequest) {
         _count: {
           select: { orders: true }
         },
-        agents: true,
+        agents: { select: { status: true, lastSeenAt: true } },
         user: {
           select: { username: true }
         }

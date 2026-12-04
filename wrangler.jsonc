@@ -1,0 +1,49 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "scanitprintit-pilot",
+  "main": "infra/cloudflare-worker.ts",
+  "compatibility_date": "2026-11-21",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash"
+  },
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "scanitprintit-pilot" }
+  ],
+  "vars": {
+    "PRINT_WEB_HOST": "cloudflare",
+    "PRINT_STORAGE": "r2"
+  },
+  "triggers": { "crons": ["0 * * * *"] },
+  "env": {
+    "production": {
+      "name": "scanitprintit-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "www.scanitprintit.in/*", "zone_name": "scanitprintit.in" },
+        { "pattern": "scanitprintit.in/*", "zone_name": "scanitprintit.in" }
+      ],
+      "assets": {
+        "directory": ".open-next/assets",
+        "binding": "ASSETS",
+        "html_handling": "auto-trailing-slash"
+      },
+      "services": [
+        { "binding": "WORKER_SELF_REFERENCE", "service": "scanitprintit-production" }
+      ],
+      "vars": {
+        "PRINT_WEB_HOST": "cloudflare",
+        "PRINT_STORAGE": "r2"
+      },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0.05,
+        "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+      }
+    }
+  }
+}

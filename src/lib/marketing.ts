@@ -1,11 +1,14 @@
 import type { Metadata } from 'next';
+import publicPaths from './public-paths.json';
 
 export const SITE_URL = 'https://www.scanitprintit.in';
-export const SUPPORT_EMAIL = 'princeyadav810py@gmail.com';
-export const SUPPORT_PHONE = '+91 85914 42334';
-export const DOWNLOAD_URL = '/ScanItPrintIt-Agent-Setup.exe';
-export const TRIAL_URL = `https://wa.me/918591442334?text=${encodeURIComponent('Hi, I would like a 2-day free trial of ScanItPrintIt. Please help me check my printer and set up my shop.')}`;
-export const PUBLIC_PATHS = ['/', '/setup', '/compatibility', '/pricing', '/privacy', '/about', '/contact'];
+const supportMobile = '8828592108';
+export const SUPPORT_EMAIL = 'scanitprintit@gmail.com';
+export const SUPPORT_PHONE = `+91 ${supportMobile.slice(0, 5)} ${supportMobile.slice(5)}`;
+export const SUPPORT_WHATSAPP_URL = `https://wa.me/91${supportMobile}`;
+export const DOWNLOAD_URL = '/download/windows';
+export const BUSINESS_ADDRESS = 'Gala No. A3, Balaji Industrial Park, near Pani Taki, Tondare, Taloja, Navi Mumbai, Raigad, Maharashtra 410208, India';
+export const PUBLIC_PATHS = publicPaths;
 
 export function pageMetadata(title: string, description: string, path: string): Metadata {
   return {
@@ -26,14 +29,14 @@ export function pageMetadata(title: string, description: string, path: string): 
 
 export const homeMetadata = pageMetadata(
   'Print Shop Automation Software in India | ScanItPrintIt',
-  'Automate your print shop with QR uploads, online payments and Windows auto-printing. Try ScanItPrintIt free for 2 days. Plans from ₹299/month.',
+  'Automate your print shop with QR uploads, online payments and Windows auto-printing. Try ScanItPrintIt free for 3 days. Plans from ₹300/month.',
   '/',
 );
 
 export const organization = {
   '@type': 'Organization', '@id': `${SITE_URL}/#organization`,
   name: 'Enclope Enterprises', url: SITE_URL,
-  logo: `${SITE_URL}/logo-full.png`, email: SUPPORT_EMAIL, telephone: '+918591442334',
+  logo: `${SITE_URL}/logo-full.png`, email: SUPPORT_EMAIL, telephone: `+91${supportMobile}`,
 };
 
 export const productSchema = {
@@ -44,7 +47,7 @@ export const productSchema = {
     operatingSystem: 'Windows', description: 'QR document ordering and print queue automation for Indian copy shops and cyber cafes.',
     publisher: { '@id': `${SITE_URL}/#organization` },
     offers: [
-      { '@type': 'Offer', name: 'Monthly software plan', price: '299', priceCurrency: 'INR', url: `${SITE_URL}/pricing`, description: '₹299 per month for one printer and one Windows PC.' },
+      { '@type': 'Offer', name: 'Monthly software plan', price: '300', priceCurrency: 'INR', url: `${SITE_URL}/pricing`, description: '₹300 per month for one printer and one Windows PC.' },
       { '@type': 'Offer', name: 'Annual software plan', price: '2000', priceCurrency: 'INR', url: `${SITE_URL}/pricing`, description: '₹2,000 paid annually.' },
       { '@type': 'Offer', name: 'Lifetime software plan', price: '5000', priceCurrency: 'INR', url: `${SITE_URL}/pricing`, description: '₹5,000 one-time software payment.' },
     ],

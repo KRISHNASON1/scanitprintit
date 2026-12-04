@@ -1,0 +1,91 @@
+name: Windows print validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/windows-print-validation]
+
+permissions:
+  contents: read
+
+jobs:
+  packaged-renderer:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: electron-app
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            electron-app
+            .github
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: electron-app/package-lock.json
+      - run: npm ci
+      - name: Install Windows Electron runtime for integration tests
+        run: node node_modules/electron/install.js
+      - name: Unit tests
+        run: npm test
+      - name: Build Windows installer and app archive
+        run: npx electron-builder --win nsis --x64 --publish never '-c.directories.output=dist/windows-ci'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Put candidate archive in representative Windows path
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'ScanItPrintIt space # unicode परीक्षण\candidate\resources'
+          New-Item -ItemType Directory -Force $target | Out-Null
+          Copy-Item 'dist/windows-ci/win-unpacked/resources/app.asar' $target
+          "CANDIDATE_ARCHIVE=$(Join-Path $target 'app.asar')" >> $env:GITHUB_ENV
+      - name: Download known failing 1.1.9 archive for comparison
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'ScanItPrintIt baseline'
+          New-Item -ItemType Directory -Force $target | Out-Null
+          $exe = Join-Path $target 'Support-1.1.9.exe'
+          Invoke-WebRequest 'https://github.com/prince-yadav810/scanitprintit/releases/download/support-1.1.9-20261113/ScanItPrintIt-Support-1.1.9.exe' -OutFile $exe
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne '5943e88a5594cebf482dcc81f887188431f24a9621fc61d4ff70a794dc6f6ab4') { throw 'Baseline executable checksum mismatch' }
+          & 7z x -t7z $exe "-o$target" -y
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline archive extraction failed' }
+          if (!(Test-Path (Join-Path $target 'resources/app.asar'))) { throw 'Baseline archive missing after extraction' }
+          "BASELINE_ARCHIVE=$(Join-Path $target 'resources/app.asar')" >> $env:GITHUB_ENV
+          "BASELINE_EXECUTABLE=$(Join-Path $target 'ScanItPrintIt Agent.exe')" >> $env:GITHUB_ENV
+      - name: Observe released executable startup
+        continue-on-error: true
+        run: node tests/windows-executable-smoke.cjs "$env:BASELINE_EXECUTABLE" windows-print-results/baseline-executable
+      - name: Validate candidate executable startup
+        run: node tests/windows-executable-smoke.cjs 'dist/windows-ci/win-unpacked/ScanItPrintIt Agent.exe' windows-print-results/candidate-executable
+      - name: Observe baseline on actual Windows
+        continue-on-error: true
+        run: |
+          foreach ($mode in @('load-probes', 'render', 'discovery-first', 'windows-discovery', 'startup')) {
+            & .\node_modules\electron\dist\electron.exe tests/windows-packaged-smoke.cjs "$env:BASELINE_ARCHIVE" $mode windows-print-results/baseline | Out-Default
+            Write-Host "Baseline $mode exit code: $LASTEXITCODE"
+          }
+          exit 0
+      - name: Validate candidate on actual Windows
+        run: |
+          foreach ($mode in @('load-probes', 'render', 'discovery-first', 'windows-discovery', 'startup', 'order-flow')) {
+            & .\node_modules\electron\dist\electron.exe tests/windows-packaged-smoke.cjs "$env:CANDIDATE_ARCHIVE" $mode windows-print-results/candidate | Out-Default
+            if ($LASTEXITCODE -ne 0) { throw "Candidate $mode failed with $LASTEXITCODE" }
+          }
+      - name: Keep test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-print-results
+          path: electron-app/windows-print-results
+          if-no-files-found: warn
+      - name: Keep verified Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-agent-installer
+          path: |
+            electron-app/dist/windows-ci/*.exe
+            electron-app/dist/windows-ci/*.blockmap
+            electron-app/dist/windows-ci/latest.yml
+          if-no-files-found: error
