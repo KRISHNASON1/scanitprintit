@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('api', {
   installUpdate: () => ipcRenderer.invoke('updater:install'),
   getAppVersion: () => ipcRenderer.invoke('updater:getVersion'),
   getDiagnosticStatus: () => ipcRenderer.invoke('diagnostics:status'),
-  printTestPage: () => ipcRenderer.invoke('diagnostics:printTestPage'),
+  printTestPage: (variant) => ipcRenderer.invoke('diagnostics:printTestPage', variant),
   getRendererReadiness: () => ipcRenderer.invoke('engine:status'),
   retryRendererCheck: () => ipcRenderer.invoke('engine:retry'),
   onRendererReadiness: (callback) => {

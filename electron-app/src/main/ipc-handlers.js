@@ -124,7 +124,7 @@ module.exports = {
     });
 
     ipcMain.handle('diagnostics:status', () => getDiagnostics()?.status() || { pending: 0, lastSyncedAt: null, history: [] });
-    ipcMain.handle('diagnostics:printTestPage', () => agent.printTestPage());
+    ipcMain.handle('diagnostics:printTestPage', (_, variant) => agent.printTestPage(variant === 'color' ? 'color' : 'bw'));
     ipcMain.handle('engine:status', () => agent.getRendererReadiness());
 
     // ── Settings ──────────────────────────────────────────────────────────────

@@ -561,7 +561,10 @@ module.exports = {
     return response.status === 200 && data.success ? { success: true } : { success: false, error: data.error || 'Could not cancel the order.' };
   },
 
-  async printTestPage() {
+  // Test print: the shop's A4 QR poster (B&W or colour). An unpaired agent
+  // (support mode) has no shop link yet, so it falls back to the plain check page.
+  async printTestPage(variant = 'bw') {
+    variant = variant === 'color' ? 'color' : 'bw';
     if (isPrinting || isPolling) return { success: false, error: 'The agent is busy. Wait for the current job check or print to finish.' };
     if (rendererReadiness.status === 'checking') return { success: false, error: 'The print engine check is still running. Wait for its result before printing a test page.' };
     if (os.platform() !== 'win32') return { success: false, error: 'The printer test requires Windows.' };
@@ -574,10 +577,20 @@ module.exports = {
     });
     const task = (async () => {
       try {
-        diagnostic('Operator requested a one-page printer test', { code: 'TEST_PAGE_STARTED' });
-        const { fixturePdf } = require('./renderer-self-test');
-        fs.writeFileSync(temp, fixturePdf());
-        await printDocument(temp, { copies: 1, mode: 'BW', sides: 'SINGLE' }, store?.get('selectedPrinter'), diagnostic);
+        const shopSlug = store?.get('shopSlug');
+        diagnostic('Operator requested a one-page printer test', { code: 'TEST_PAGE_STARTED', variant, poster: !!shopSlug });
+        if (shopSlug) {
+          const { renderPosterPdf } = require('./poster');
+          fs.writeFileSync(temp, await renderPosterPdf({
+            shopName: store?.get('shopName') || 'Your Shop',
+            shopUrl: `https://www.scanitprintit.in/s/${encodeURIComponent(shopSlug)}`,
+            variant,
+          }));
+        } else {
+          const { fixturePdf } = require('./renderer-self-test');
+          fs.writeFileSync(temp, fixturePdf());
+        }
+        await printDocument(temp, { copies: 1, mode: variant === 'color' ? 'COLOR' : 'BW', sides: 'SINGLE' }, store?.get('selectedPrinter'), diagnostic);
         diagnostic('Windows accepted the test page. Check the printer for physical output.', { code: 'TEST_PAGE_ACCEPTED' });
         return { success: true };
       } catch (error) {

@@ -232,7 +232,7 @@
 
     <div id="support-banner" style="display:none; align-items:center; gap:16px; padding:12px 16px; background:var(--accent-light); border-bottom:1px solid var(--accent); flex-shrink:0;">
       <div style="flex:1;"><strong id="support-build-label">ScanItPrintIt Support</strong><div style="font-size:12px; color:var(--text-secondary);">This support app does not process customer orders.</div></div>
-      <button class="btn btn-primary" id="btn-support-print-test" onclick="navigate('settings'); printTestPage()">Print test page</button>
+      <button class="btn btn-primary" id="btn-support-print-test" onclick="navigate('settings'); printTestPage('bw')">Print test page</button>
     </div>
 
     <div id="engine-banner" style="display:flex; align-items:center; gap:16px; padding:12px 16px; border-bottom:1px solid var(--border); flex-shrink:0;">
@@ -413,7 +413,7 @@
             <div class="card-title">Printer Settings</div>
             <div class="settings-section">
               <div class="settings-row">
-                <div><div class="settings-label">Default Printer</div><div class="settings-desc">Overrides Windows system default</div><button class="btn btn-sm btn-primary" id="btn-print-test" onclick="printTestPage()" style="margin-top:8px;">Print test page</button><div class="settings-desc" id="printer-test-result"></div></div>
+                <div><div class="settings-label">Default Printer</div><div class="settings-desc">Overrides Windows system default</div><div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;"><button class="btn btn-sm btn-primary" id="btn-print-test" onclick="printTestPage('bw')">Test print: B&amp;W QR poster</button><button class="btn btn-sm btn-primary" id="btn-print-test-color" onclick="printTestPage('color')">Test print: colour QR poster</button></div><div class="settings-desc">Prints your shop name and QR on an A4 poster for the counter. Use colour only on a colour printer.</div><div class="settings-desc" id="printer-test-result"></div></div>
                 <select id="printer-select" style="width:200px;" onchange="saveLocalSettings()">
                   <option value="">Use System Default</option>
                 </select>
@@ -1195,14 +1195,14 @@ async function refreshDiagnostics() {
   } catch { /* Older agents do not have this endpoint. */ }
 }
 
-async function printTestPage() {
-  const buttons = ['btn-print-test', 'btn-support-print-test'].map(id => document.getElementById(id));
+async function printTestPage(variant = 'bw') {
+  const buttons = ['btn-print-test', 'btn-print-test-color', 'btn-support-print-test'].map(id => document.getElementById(id)).filter(Boolean);
   const label = document.getElementById('printer-test-result');
   if (buttons.some(button => button.disabled)) return;
   buttons.forEach(button => { button.disabled = true; });
-  label.textContent = 'Sending one test page…';
+  label.textContent = variant === 'color' ? 'Sending the colour QR poster…' : 'Sending the B&W QR poster…';
   try {
-    const result = await window.api.printTestPage();
+    const result = await window.api.printTestPage(variant);
     label.textContent = result.success ? 'Windows accepted the test page. Check the printer for paper output.' : result.error;
     addAlert(label.textContent);
     await refreshDiagnostics();

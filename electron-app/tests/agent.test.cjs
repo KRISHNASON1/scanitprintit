@@ -84,6 +84,7 @@ function setup(options = {}) {
     },
     './native-print': { printDocument: async (...args) => { prints++; return options.print?.(...args); } },
     './renderer-self-test': { fixturePdf: () => Buffer.from('%PDF-1.4 test page') },
+    './poster': { renderPosterPdf: async (args) => { (options.posters ??= []).push(args); return Buffer.from('%PDF-1.4 poster'); } },
   }, { ...timers, setInterval: (callback, delay) => { intervals.set(delay, callback); return delay; }, clearInterval: delay => intervals.delete(delay) });
   agent.start(store, (event, detail) => events.push({ event, detail }), { rendererReady: options.rendererReady !== false });
   return { agent, data, events, statuses, timers, job, requestedUrls, apiRequests, get downloadStream() { return downloadStream; }, poll: () => intervals.get(30_000)(), get prints() { return prints; }, get state() { return state; }, get intervals() { return intervals; }, get downloadRequest() { return downloadRequest; } };
@@ -330,6 +331,29 @@ test('a local printer test uses the real print service without a paid order or s
   const result = await s.agent.printTestPage();
   assert.equal(result.success, true); assert.equal(s.prints, 1);
   assert.equal(s.statuses.length, 0); assert.equal(s.agent.isPrinting(), false);
+  s.agent.stop();
+});
+
+test('a paired shop test print renders its QR poster, in B&W or colour', async () => {
+  const posters = [];
+  const modes = [];
+  const s = setup({ posters, saved: { token: 'paired-token', shopName: 'Test Print Shop', shopSlug: 'test-print-shop' }, print: (_, settings) => { modes.push(settings.mode); } });
+  assert.equal((await s.agent.printTestPage()).success, true);
+  assert.equal((await s.agent.printTestPage('color')).success, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(posters)), [
+    { shopName: 'Test Print Shop', shopUrl: 'https://www.scanitprintit.in/s/test-print-shop', variant: 'bw' },
+    { shopName: 'Test Print Shop', shopUrl: 'https://www.scanitprintit.in/s/test-print-shop', variant: 'color' },
+  ]);
+  assert.deepEqual(modes, ['BW', 'COLOR']);
+  assert.equal(s.statuses.length, 0); assert.equal(s.agent.isPrinting(), false);
+  s.agent.stop();
+});
+
+test('an unpaired agent test print falls back to the plain check page', async () => {
+  const posters = [];
+  const s = setup({ posters });
+  assert.equal((await s.agent.printTestPage('color')).success, true);
+  assert.equal(posters.length, 0); assert.equal(s.prints, 1);
   s.agent.stop();
 });
 
