@@ -45,7 +45,7 @@ export default function PricingCards() {
         <p className={styles.selectedPlan}>{selectedPlan.name} plan · {selectedPlan.price} {selectedPlan.period}</p>
         <ol className={styles.planGuide}>
           <li>Install ScanItPrintIt from the Microsoft Store on your shop’s Windows PC.</li>
-          <li>Open the app and choose <strong>Start free trial</strong>. Enter your shop name and mobile number. A UPI ID or bank account for future payouts is optional. The trial runs for 24 hours with 10 free prints.</li>
+          <li>Open the app and choose <strong>Start free trial</strong>. Enter your shop name and mobile number. A UPI ID or bank account for future payouts is optional. The trial runs for 24 hours with unlimited prints.</li>
           <li>Select your printer, scan your shop QR, and upload a file to print for free.</li>
         </ol>
         <p className={styles.planHelp}>Already have a shop? Sign in in the app with your Shop ID and password, or use a pairing code.</p>

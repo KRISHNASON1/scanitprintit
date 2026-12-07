@@ -86,8 +86,8 @@ test('trial signup encrypts the chosen payout details and supports legacy signup
     } else {
       assert.equal(encrypted, null);
     }
-    // Trials opened before the cutover constant keep the old, uncapped behaviour.
-    assert.equal(response.trial.printLimit, Date.now() >= +shopTrialAccess.TRIAL_PRINT_CAP_FROM ? 10 : null);
+    // Free trials have no print limit.
+    assert.equal(response.trial.printLimit, null);
     assert.equal(response.trial.printsUsed, 0);
     const resumed = await (await start({ key, resume: true })).json();
     assert.equal(resumed.token, response.token);
@@ -297,11 +297,10 @@ test('QR orders are free only during an active trial and retries do not requeue 
   }
 });
 
-test('trials started after the cutover are capped at 10 pages; earlier trials are not', async () => {
-  const { TRIAL_PRINT_CAP_FROM, SHOP_TRIAL_MS } = shopTrialAccess;
-  const startedAt = new Date(Math.max(Date.now() - 60_000, +TRIAL_PRINT_CAP_FROM));
-  const cappedTrial = { startedAt, endsAt: new Date(Math.max(Date.now() + 60_000, +startedAt + SHOP_TRIAL_MS)), convertedAt: null };
-  const shop = { status: 'ACTIVE', trial: cappedTrial, autoPrintEnabled: true, pricingTiers: [{ mode: 'BW', pricePerPage: 5 }] };
+test('free trials print without a page limit', async () => {
+  const startedAt = new Date(Date.now() - 60_000);
+  const trial = { startedAt, endsAt: new Date(+startedAt + shopTrialAccess.SHOP_TRIAL_MS), convertedAt: null };
+  const shop = { status: 'ACTIVE', trial, autoPrintEnabled: true, pricingTiers: [{ mode: 'BW', pricePerPage: 5 }] };
   const orders = new Map();
   let locks = 0;
   const order = {
@@ -323,14 +322,9 @@ test('trials started after the cutover are capped at 10 pages; earlier trials ar
   const send = copies => { const orderId = crypto.randomUUID(); return createOrder(request({ orderId, shopId: agent.shopId, receipts: [orderId], printMode: 'BW', sides: 'SINGLE', copies })); };
 
   assert.equal((await send(3)).status, 200); // 9 pages
-  const rejected = await send(1); // 12 pages > 10
-  assert.equal(rejected.status, 409);
-  assert.equal((await rejected.json()).error, 'Free trial print limit reached (9 of 10 prints used).');
-  assert.equal(locks, 2);
-
-  shop.trial = { startedAt: new Date(+TRIAL_PRINT_CAP_FROM - 1), endsAt: new Date(Date.now() + 60_000), convertedAt: null };
-  assert.equal((await send(10)).status, 200);
-  assert.equal(locks, 2);
+  assert.equal((await send(10)).status, 200); // 39 pages, past the old 10-page cap
+  assert.equal((await send(25)).status, 200);
+  assert.equal(locks, 0); // no limit, so no per-shop lock
 });
 
 test('Cashfree checkout rejects pre-existing unpaid orders during the free trial', async () => {

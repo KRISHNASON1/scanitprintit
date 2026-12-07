@@ -3,10 +3,6 @@ import { DAY_MS } from './shop-finance';
 
 export const SHOP_TRIAL_HOURS = 24;
 export const SHOP_TRIAL_MS = DAY_MS;
-export const SHOP_TRIAL_PRINT_LIMIT = 10;
-// 24-hour trials started from this moment get the 10-page limit. It must not be later than the deploy:
-// 72-hour trials opened by the previous release are exempt by their length, whatever their start time.
-export const TRIAL_PRINT_CAP_FROM = new Date('2026-12-04T00:00:00+05:30');
 export const shopOrderClosedMessage = 'This shop is not accepting new orders right now.';
 
 export const trialAccessSelect = { startedAt: true, endsAt: true, convertedAt: true } as const;
@@ -21,10 +17,13 @@ export function trialState(trial: TrialAccess | null | undefined, now = new Date
   return trial.endsAt > now ? 'active' : 'expired';
 }
 
-/** The trial's page limit, or null for trials started under the earlier unlimited 3-day offer. */
-export function trialPrintLimit(trial: { startedAt: Date; endsAt: Date }) {
-  return trial.startedAt >= TRIAL_PRINT_CAP_FROM && +trial.endsAt - +trial.startedAt <= SHOP_TRIAL_MS
-    ? SHOP_TRIAL_PRINT_LIMIT : null;
+/**
+ * The trial's page limit, or null for none. Free trials print without a limit: the 10-page cap
+ * added on 2026-12-04 was lifted on 2026-12-07, for running trials too. The order route keeps its
+ * limit check, so a cap can come back by changing only this function.
+ */
+export function trialPrintLimit(_trial: { startedAt: Date; endsAt: Date }): number | null {
+  return null;
 }
 
 // Orders that never reached the printer queue do not use up trial pages.

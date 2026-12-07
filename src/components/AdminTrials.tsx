@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { agentIsOnline } from '@/lib/agent-presence';
-import { SHOP_TRIAL_HOURS, SHOP_TRIAL_PRINT_LIMIT, trialState } from '@/lib/shop-trial';
+import { SHOP_TRIAL_HOURS, trialState } from '@/lib/shop-trial';
 import { AdminFrame, adminSectionHref, Badge, formatIndiaTime, Metric } from './AdminFinanceShared';
 import styles from './admin-finance.module.css';
 
@@ -41,7 +41,7 @@ export default async function AdminTrials({ day, now, search, filter }: {
       <p className={styles.muted}>Track shop sign-ups, trial expiry and paid plan conversions.</p>
     </div></header>
     <dl className={styles.stats}>
-      <Metric label="Active trials" value={active.length} detail={`${SHOP_TRIAL_HOURS}-hour trial · ${SHOP_TRIAL_PRINT_LIMIT} prints`} />
+      <Metric label="Active trials" value={active.length} detail={`${SHOP_TRIAL_HOURS}-hour trial · unlimited prints`} />
       <Metric label="Ending within 6 hours" value={endingSoon} detail="Active trials approaching expiry" />
       <Metric label="Expired" value={rows.filter(trial => trial.state === 'expired').length} detail="Trial period ended" />
       <Metric label="Converted" value={rows.filter(trial => trial.state === 'converted').length} detail="First plan payment recorded" />

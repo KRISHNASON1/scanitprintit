@@ -571,7 +571,7 @@
           <div id="trial-options">
             <button type="button" class="onb-trial-bar" id="trial-start" onclick="showTrialForm(true)">
               <span class="onb-trial-gift"><svg class="icon"><use href="#i-gift"/></svg></span>
-              <span class="onb-trial-text"><strong>Start free trial</strong><span>24 hours and 10 free prints with your own printer. No payment needed.</span></span>
+              <span class="onb-trial-text"><strong>Start free trial</strong><span>24 hours of unlimited prints with your own printer. No payment needed.</span></span>
               <span class="onb-trial-go">Start now<svg class="icon"><use href="#i-arrow-right"/></svg></span>
             </button>
           </div>
@@ -646,9 +646,9 @@
           <p class="onb-lead" id="onb-confirm-lead">Try real printing with your own printer. Every feature is on.</p>
           <div class="onb-stats" id="onb-trial-stats">
             <div class="onb-stat"><span>Time</span><strong id="onb-trial-time">24 hours</strong><span>Starts now</span></div>
-            <div class="onb-stat"><span>Free prints</span><strong id="onb-trial-prints">10</strong><span>Any size or colour</span></div>
+            <div class="onb-stat"><span>Free prints</span><strong id="onb-trial-prints">Unlimited</strong><span>Any size or colour</span></div>
           </div>
-          <div class="onb-banner" id="onb-confirm-note">Time and prints left always show at the top of the agent.</div>
+          <div class="onb-banner" id="onb-confirm-note">Time left always shows at the top of the agent.</div>
           <div class="onb-footer"><span></span><button type="button" class="onb-btn primary" onclick="showOnboarding('printers')">Set Up Printers</button></div>
         </div>
 
@@ -1397,9 +1397,11 @@ function paintOnboardingConfirm() {
     document.getElementById('onb-confirm-title').textContent = 'Your free trial is ready';
     document.getElementById('onb-confirm-lead').textContent = 'Try real printing with your own printer. Every feature is on.';
     document.getElementById('onb-trial-time').textContent = `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-    // Trials started under the earlier unlimited offer have no print limit.
+    // Free trials have no print limit; the server sends printLimit null.
     document.getElementById('onb-trial-prints').textContent = Number.isFinite(trial.printLimit) ? String(trial.printLimit) : 'Unlimited';
-    document.getElementById('onb-confirm-note').textContent = 'Time and prints left always show at the top of the agent.';
+    document.getElementById('onb-confirm-note').textContent = Number.isFinite(trial.printLimit)
+      ? 'Time and prints left always show at the top of the agent.'
+      : 'Time left always shows at the top of the agent.';
   } else {
     const name = context.shopName || document.getElementById('sidebar-shop-name')?.textContent || 'your shop';
     document.getElementById('onb-confirm-title').textContent = 'Shop connected';
@@ -1616,8 +1618,8 @@ function paintTrialCountdown() {
   if (minutes > 2880) label = `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h`;
   else if (minutes > 0) label = `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   document.getElementById('trial-countdown').textContent = label;
-  // 24-hour trials since the print cap; older unlimited trials ran 3 days.
-  const totalMs = trialClock.printLimit ? 86_400_000 : 3 * 86_400_000;
+  // Trials run 24 hours; ones opened under the earlier offer ran 3 days.
+  const totalMs = msLeft > 86_400_000 ? 3 * 86_400_000 : 86_400_000;
   document.getElementById('trial-time-bar').style.width = `${Math.min(100, (msLeft / totalMs) * 100)}%`;
   const timeMeter = document.getElementById('trial-time-meter');
   timeMeter.classList.toggle('low', minutes <= 60);

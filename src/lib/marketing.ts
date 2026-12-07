@@ -29,7 +29,7 @@ export function pageMetadata(title: string, description: string, path: string): 
 
 export const homeMetadata = pageMetadata(
   'Print Shop Automation Software in India | ScanItPrintIt',
-  'Automate your print shop with QR uploads, online payments and Windows auto-printing. Try ScanItPrintIt free for 24 hours with 10 free prints. Plans from ₹300/month.',
+  'Automate your print shop with QR uploads, online payments and Windows auto-printing. Try ScanItPrintIt free for 24 hours with unlimited prints. Plans from ₹300/month.',
   '/',
 );
 
