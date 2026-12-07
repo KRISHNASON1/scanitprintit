@@ -115,6 +115,133 @@ test('trial signup encrypts the chosen payout details and supports legacy signup
   assert.equal(saved.size, methods.length);
 });
 
+test('a trial with a password creates an owner whose Shop ID is the shop name plus four random characters', async t => {
+  for (const [name, value] of Object.entries({ JWT_SECRET: 'test-trial-owner', PRINT_WEB_HOST: 'cloudflare', TRIAL_PAYOUT_KEY: crypto.randomBytes(32).toString('hex') })) {
+    const previous = process.env[name];
+    t.after(() => { if (previous === undefined) delete process.env[name]; else process.env[name] = previous; });
+    process.env[name] = value;
+  }
+  const saved = new Map();
+  const taken = new Set();
+  let lookups = 0;
+  let forceTaken = 0;
+  const user = { findUnique: async ({ where }) => {
+    lookups++;
+    return forceTaken-- > 0 || taken.has(where.username) ? { id: 'someone' } : null;
+  } };
+  const shopTrial = {
+    findUnique: async ({ where }) => saved.get(where.activationHash) ?? null,
+    count: async () => 0,
+    create: async ({ data }) => {
+      const { name, slug, agents, user: owner } = data.shop.create;
+      if (owner) taken.add(owner.create.username);
+      const trial = {
+        phone: data.phone, startedAt: data.startedAt, endsAt: data.endsAt, convertedAt: null, owner: owner?.create,
+        shop: { id: slug, name, slug, agents: [agents.create], user: owner ? { username: owner.create.username } : null },
+      };
+      saved.set(data.activationHash, trial);
+      return trial;
+    },
+  };
+  const hashed = [];
+  const route = load('src/app/api/agent/trial/route.ts', {
+    '@/lib/shop-trial': shopTrialAccess,
+    '@/lib/passwords': { hashPassword: async password => { hashed.push(password); return 'hash:' + password; } },
+    '@/lib/prisma': { prisma: {
+      shopTrial, $transaction: async callback => callback({ shopTrial, user, $queryRaw: async () => [] }),
+      order: { aggregate: async () => ({ _sum: { pageCount: 0 } }) },
+    } },
+  });
+  const start = body => route.POST(new Request('https://example.test/api/agent/trial', {
+    method: 'POST', headers: { 'cf-connecting-ip': '192.0.2.9' }, body: JSON.stringify(body),
+  }));
+  const key = crypto.randomBytes(32).toString('hex');
+  forceTaken = 2; // the first two drawn IDs already belong to other shops
+  const response = await (await start({ key, shopName: "Sharma's Xerox & Print Centre", phone: '9000000021', password: 'my secret pass' })).json();
+  assert.equal(response.success, true);
+  assert.match(response.loginShopId, /^sharma-s-xerox-print-[abcdefghjkmnpqrstuvwxyz23456789]{4}$/);
+  assert.equal(lookups, 3);
+  const trial = saved.get(crypto.createHash('sha256').update(key).digest('hex'));
+  assert.deepEqual({ ...trial.owner }, { username: response.loginShopId, password: 'hash:my secret pass', role: 'SHOP_OWNER' });
+  assert.equal(JSON.stringify(response).includes('my secret pass'), false, 'the password is never sent back');
+  // A resumed or retried request returns the same Shop ID without hashing again.
+  const resumed = await (await start({ key, resume: true })).json();
+  assert.equal(resumed.loginShopId, response.loginShopId);
+  assert.deepEqual(hashed, ['my secret pass']);
+  // Names without Latin letters fall back to "shop".
+  const other = await (await start({ key: crypto.randomBytes(32).toString('hex'), shopName: 'प्रिंट दुकान', phone: '9000000022', password: '12345678' })).json();
+  assert.match(other.loginShopId, /^shop-[a-z2-9]{4}$/);
+  // Older apps send no password: the trial starts without an owner login.
+  const legacy = await (await start({ key: crypto.randomBytes(32).toString('hex'), shopName: 'Old App Shop', phone: '9000000023' })).json();
+  assert.equal(legacy.success, true);
+  assert.equal(legacy.loginShopId, null);
+  for (const password of ['short', '', 'x'.repeat(201), 12345678]) {
+    assert.equal((await start({ key: crypto.randomBytes(32).toString('hex'), shopName: 'Bad Password', phone: '9000000024', password })).status, 400);
+  }
+  // A mobile number that already had a trial gets a plain explanation, not "already linked".
+  const { Prisma } = require('@prisma/client');
+  const realCreate = shopTrial.create;
+  shopTrial.create = async () => { throw new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test', meta: { target: ['phone'] } }); };
+  const reused = await start({ key: crypto.randomBytes(32).toString('hex'), shopName: 'Second Try', phone: '9000000021', password: '12345678' });
+  assert.equal(reused.status, 409);
+  assert.match((await reused.json()).error, /This mobile number already has a free trial/);
+  shopTrial.create = realCreate;
+  // If every drawn ID is taken, the owner is asked to try again (never "already linked").
+  forceTaken = 6;
+  const crowded = await start({ key: crypto.randomBytes(32).toString('hex'), shopName: 'Crowded', phone: '9000000025', password: '12345678' });
+  assert.equal(crowded.status, 503);
+  assert.match((await crowded.json()).error, /Shop ID/);
+});
+
+test('onboarding a trial keeps the Shop ID and password the owner set; legacy trials get a new login', async () => {
+  const finance = load('src/lib/shop-finance.ts');
+  for (const owner of [{ id: 'owner-1', username: 'sharma-xerox-k7m2' }, null]) {
+    const writes = [];
+    let hashes = 0;
+    const tx = {
+      $queryRaw: async () => [{ id: 'shop-1' }],
+      shop: {
+        findUniqueOrThrow: async ({ select }) => select.slug
+          ? { slug: 'sharma-xerox', user: owner && { ...owner, role: 'SHOP_OWNER', updatedAt: new Date(0) } }
+          : { billingPlan: null, billingDueAt: null, billingAnchorDay: null },
+        update: async () => writes.push('shop.update'),
+      },
+      shopBillingEntry: { findUnique: async () => null, create: async () => writes.push('billing.create') },
+      shopTrial: { findUnique: async () => ({ convertedAt: null }), updateMany: async () => writes.push('trial.convert') },
+      user: {
+        findUnique: async ({ where }) => where.shopId ? owner && { username: owner.username } : null,
+        updateMany: async () => { writes.push('user.password'); return { count: 1 }; },
+        create: async ({ data }) => { writes.push('user.create'); return { username: data.username }; },
+      },
+    };
+    const route = load('src/app/api/admin/shops/[shopId]/finance/route.ts', {
+      '@/lib/admin-session': { getPlatformAdmin: async () => ({ id: 'admin-1' }) },
+      '@/lib/admin-finance': {}, '@/lib/cashfree-payment': {}, '@/lib/payout-receipt': {},
+      '@/lib/shop-trial': shopTrialAccess, '@/lib/shop-finance': finance,
+      '@/lib/passwords': { hashPassword: async password => { hashes++; return 'hash:' + password; } },
+      '@/lib/prisma': { prisma: { user: { findUnique: async () => owner && { id: owner.id } }, $transaction: async callback => callback(tx) } },
+    });
+    const response = await route.POST(new Request('https://example.test/api/admin/shops/shop-1/finance', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'convertTrial', plan: 'MONTHLY', reference: 'UTR-' + (owner ? 1 : 2), date: finance.indiaDay(), expectedOwner: owner?.username ?? '' }),
+    }), { params: Promise.resolve({ shopId: 'shop-1' }) });
+    const result = await response.json();
+    assert.equal(response.status, 200, result.error);
+    assert(writes.includes('trial.convert'));
+    if (owner) {
+      assert.equal(result.credentials, undefined);
+      assert.match(result.message, /keeps the Shop ID sharma-xerox-k7m2/);
+      assert.equal(hashes, 0);
+      assert(!writes.includes('user.password') && !writes.includes('user.create'));
+    } else {
+      assert.equal(result.credentials.username, 'sharma-xerox');
+      assert.equal(typeof result.credentials.password, 'string');
+      assert.equal(hashes, 1);
+      assert(writes.includes('user.create'));
+    }
+  }
+});
+
 test('QR orders are free only during an active trial and retries do not requeue them', async () => {
   const activeTrial = { endsAt: new Date(Date.now() + 60_000), convertedAt: null };
   const expiredTrial = { ...activeTrial, endsAt: new Date(0) };

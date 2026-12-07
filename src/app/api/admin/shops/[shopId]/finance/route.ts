@@ -45,8 +45,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
       if (!isShopPlan(body.plan) || !date || date > today || !normalizeReference(body.reference)) {
         throw new FinanceError('Choose a plan and enter the date received and payment reference.');
       }
-      const password = generateShopPassword();
-      login = { password, hash: await hashPassword(password) };
+      // A trial owner who set a Shop ID and password in the Windows app keeps them: no new login is issued.
+      const owner = await prisma.user.findUnique({ where: { shopId }, select: { id: true } });
+      if (!owner) {
+        const password = generateShopPassword();
+        login = { password, hash: await hashPassword(password) };
+      }
     }
 
     if (body.action === 'reconcile') {
@@ -190,6 +194,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
           ...(convertingTrial ? { billingPlan: plan, billingStartDate: periodStart, billingAnchorDay: anchorDay } : {}),
         } });
         await tx.shopTrial.updateMany({ where: { shopId, convertedAt: null }, data: { convertedAt: new Date() } });
+        if (convertingTrial && !login) {
+          const owner = await tx.user.findUnique({ where: { shopId }, select: { username: true } });
+          if (!owner) throw new FinanceError('The owner login changed. Refresh and try again.', 409);
+          return { message: `Client onboarded. The owner keeps the Shop ID ${owner.username} and the password they set in the Windows app.` };
+        }
         if (login) {
           const { slug, user: owner } = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: {
             slug: true, user: { select: { id: true, username: true, role: true, updatedAt: true } },

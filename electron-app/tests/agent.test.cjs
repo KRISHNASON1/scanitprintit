@@ -403,6 +403,22 @@ test('a new trial sends only the shop name and mobile, omits empty payout detail
   s.agent.stop();
 });
 
+test('a new trial sends the chosen password and returns the Shop ID, but never stores the password', async () => {
+  const requests = [];
+  const s = setup({ saved: {}, trialRequest: body => {
+    requests.push(body);
+    return { status: 200, data: { success: true, token: 't', shop: { id: 'trial-shop', name: 'Copy Centre', slug: 'copy-centre' }, loginShopId: 'copy-centre-k7m2', trial: { endsAt: '2026-12-06T08:00:00Z', serverTime: 1 } } };
+  } });
+  const result = await s.agent.startTrial({ shopName: 'Copy Centre', phone: '9000000012', password: 'Copy Centre #9' });
+  assert.equal(result.loginShopId, 'copy-centre-k7m2');
+  assert.equal(requests[0].password, 'Copy Centre #9');
+  assert.equal(JSON.stringify(s.data).includes('Copy Centre #9'), false);
+  delete s.data.token;
+  await s.agent.startTrial({ resume: true, password: 'ignored' });
+  assert.equal(requests[1].password, undefined, 'resume never sends a password');
+  s.agent.stop();
+});
+
 test('only a test build starts each new trial with a fresh key; resume and release builds reuse it', async () => {
   for (const testBuild of [false, true]) {
     const keys = [];

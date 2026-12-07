@@ -96,9 +96,10 @@ export default async function ManageTrialPage({ params, searchParams }: {
           <Link className={styles.primary} href={adminSectionHref('shops', day)}>Open Shops &amp; activity</Link>
           <Link className={styles.button} href={`${base}/finance#owner-login`}>Manage owner login</Link>
         </div> : <>
-          <p className={styles.muted}>Enter the first plan payment you received. Onboarding activates the plan and gives you a shop login to share.</p>
-          <AdminFinanceForm shopId={shopId} payload={{ action: 'convertTrial', expectedOwner: shop.user?.username ?? '' }} label="Onboard as client" primary
-            confirmText={shop.user ? 'Confirm the first payment and issue a new password for the existing owner login?' : undefined}>
+          <p className={styles.muted}>{shop.user
+            ? <>Enter the first plan payment you received. Onboarding activates the plan; the owner keeps their Shop ID <code>{shop.user.username}</code> and password.</>
+            : 'Enter the first plan payment you received. Onboarding activates the plan and gives you a shop login to share.'}</p>
+          <AdminFinanceForm shopId={shopId} payload={{ action: 'convertTrial', expectedOwner: shop.user?.username ?? '' }} label="Onboard as client" primary>
             <label>Plan<select name="plan" defaultValue={shop.billingPlan ?? 'MONTHLY'}>
               {Object.entries(SHOP_PLANS).map(([id, option]) => <option key={id} value={id}>{option.label} · {money(option.amountPaise)}</option>)}
             </select></label>

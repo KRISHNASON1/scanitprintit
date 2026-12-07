@@ -3,7 +3,7 @@
  * The renderer calls window.api.xxx() → preload → ipcMain here.
  */
 
-const { shell, dialog, nativeTheme } = require('electron');
+const { app, shell, dialog, nativeTheme } = require('electron');
 const path = require('path');
 const fs   = require('fs');
 const os   = require('os');
@@ -13,6 +13,7 @@ const { getDiagnostics } = require('./diagnostics');
 const { getPrinterSnapshot } = require('./windows-printer');
 const { describePrinter } = require('./printer-health');
 const QRCode = require('qrcode');
+const { credentialsFileName, credentialsText, saveCredentialsFile } = require('./credentials-file');
 
 const shopUrlFor = slug => `https://www.scanitprintit.in/s/${encodeURIComponent(slug)}`;
 
@@ -43,9 +44,45 @@ module.exports = {
       const result = await agent.pair(code);
       return result;
     });
-    ipcMain.handle('auth:trial', (_, details) => agent.startTrial(details));
+    // A new trial's Shop ID and password, kept in memory only until onboarding finishes.
+    let trialLogin = null;
+    const downloadsDir = () => { try { return app.getPath('downloads'); } catch { return path.join(os.homedir(), 'Downloads'); } };
+    ipcMain.handle('auth:trial', async (_, details) => {
+      const result = await agent.startTrial(details);
+      const password = typeof details?.password === 'string' ? details.password : '';
+      if (!result.success || !result.loginShopId || !password || details?.resume) return result;
+      trialLogin = { shopName: result.shop?.name || '', shopId: result.loginShopId, password };
+      // Save a copy to Downloads straight away so the owner cannot lose it. A failed save never fails the trial.
+      try {
+        const savedTo = await saveCredentialsFile(downloadsDir(), trialLogin);
+        return { ...result, credentials: { shopId: trialLogin.shopId, savedTo } };
+      } catch {
+        return { ...result, credentials: { shopId: trialLogin.shopId, savedTo: null } };
+      }
+    });
+    ipcMain.handle('credentials:saveAs', async () => {
+      if (!trialLogin) return { success: false, error: 'Your login is no longer on this screen. Use the file saved in Downloads.' };
+      try {
+        const { filePath } = await dialog.showSaveDialog(mainWindow, {
+          defaultPath: path.join(downloadsDir(), credentialsFileName(trialLogin.shopId)),
+          filters: [{ name: 'Text file', extensions: ['txt'] }],
+        });
+        if (!filePath) return { success: false, cancelled: true };
+        await fs.promises.writeFile(filePath, credentialsText(trialLogin), 'utf8');
+        shell.showItemInFolder(filePath);
+        return { success: true, filePath };
+      } catch {
+        return { success: false, error: 'Could not save the login file. Try another folder.' };
+      }
+    });
+    ipcMain.handle('credentials:show', (_, filePath) => {
+      // Only reveal a file this app saved into Downloads.
+      if (typeof filePath !== 'string' || path.dirname(filePath) !== downloadsDir() || !path.basename(filePath).startsWith('ScanItPrintIt-login-')) return { success: false };
+      shell.showItemInFolder(filePath);
+      return { success: true };
+    });
     ipcMain.handle('auth:signIn', (_, details) => agent.signIn(details));
-    ipcMain.handle('onboarding:complete', () => { store.set('onboardingDone', true); return { success: true }; });
+    ipcMain.handle('onboarding:complete', () => { trialLogin = null; store.set('onboardingDone', true); return { success: true }; });
     ipcMain.handle('trial:plans', () => shell.openExternal('https://www.scanitprintit.in/pricing'));
     ipcMain.handle('trial:terms', () => shell.openExternal('https://www.scanitprintit.in/terms'));
 

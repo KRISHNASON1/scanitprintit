@@ -522,6 +522,8 @@ module.exports = {
         phone: typeof details?.phone === 'string' ? details.phone.trim().slice(0, 28) : '',
         // Payout details are optional during the trial.
         ...(details?.payout ? { payout: details.payout } : {}),
+        // The owner's password for the Shop ID the server creates. Sent as typed, never stored here.
+        ...(typeof details?.password === 'string' && details.password ? { password: details.password.slice(0, 200) } : {}),
       };
       const res = await apiFetch('/agent/trial', 'POST', payload);
       const data = res.json();
@@ -536,7 +538,8 @@ module.exports = {
       store.set('shopSlug', data.shop.slug);
       if (!resume) store.set('onboardingDone', false);
       scheduleQueueCheck();
-      return { success: true, trial: data.trial, shop: { name: data.shop.name } };
+      const loginShopId = typeof data.loginShopId === 'string' ? data.loginShopId : null;
+      return { success: true, trial: data.trial, shop: { name: data.shop.name }, loginShopId };
     } catch {
       return { success: false, error: 'Could not reach the trial service. Check your connection and try again.' };
     }

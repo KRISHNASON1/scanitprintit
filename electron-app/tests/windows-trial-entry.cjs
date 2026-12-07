@@ -36,8 +36,10 @@ ipcMain.handle('auth:trial', (_, details) => {
   trialStarted = true;
   paired = true;
   onboardingDone = false;
-  return { success: true, trial: view() };
+  return { success: true, trial: view(), shop, loginShopId: 'trial-copy-centr-k7m2', credentials: { shopId: 'trial-copy-centr-k7m2', savedTo: 'C:\\Users\\qa\\Downloads\\ScanItPrintIt-login-trial-copy-centr-k7m2.txt' } };
 });
+ipcMain.handle('credentials:saveAs', () => ({ success: true }));
+ipcMain.handle('credentials:show', () => ({ success: true }));
 ipcMain.handle('auth:unpair', () => {
   paired = false;
   return { success: true };
@@ -91,6 +93,16 @@ app.whenReady().then(async () => {
   // Shop name, mobile and the terms checkbox are required; payout details (UPI by default) are optional.
   assert.equal(await valid("document.getElementById('trial-name').value = 'Trial Copy Centre'"), false);
   assert.equal(await valid("document.getElementById('trial-phone').value = '9000000012'"), false);
+  // Password and the re-entered password must match.
+  assert.equal(await valid(`
+    document.getElementById('trial-password').value = 'Copy-Centre-9';
+    document.getElementById('trial-password2').value = 'Copy-Centre-8';
+    document.getElementById('trial-password2').dispatchEvent(new Event('input'));
+  `), false);
+  await window.webContents.executeJavaScript(`
+    document.getElementById('trial-password2').value = 'Copy-Centre-9';
+    document.getElementById('trial-password2').dispatchEvent(new Event('input'));
+  `);
   assert.equal(await window.webContents.executeJavaScript("document.getElementById('trial-payout-method').value"), 'upi');
   assert.equal(await window.webContents.executeJavaScript("[...document.getElementById('trial-payout-method').options].some(o => o.value === '')"), false);
   assert.equal(await valid("document.getElementById('trial-terms').checked = true"), true);
@@ -106,7 +118,6 @@ app.whenReady().then(async () => {
     document.getElementById('trial-bank-fields').dispatchEvent(new Event('input', { bubbles: true }));
   `), false);
   const formText = await window.webContents.executeJavaScript("document.getElementById('trial-form').textContent");
-  assert.match(formText, /No payment gateway or payment confirmation required/);
   assert.match(formText, /Please agree to our terms and conditions before continuing/);
   assert.match(formText, /Payments are received the next day/);
   await window.webContents.executeJavaScript(`
@@ -115,11 +126,17 @@ app.whenReady().then(async () => {
     document.getElementById('trial-form').requestSubmit();
   `);
   const shown = name => `!document.querySelector('.onb-view[data-view="${name}"]').hidden && document.getElementById('pair-screen').style.display === 'flex'`;
+  // The new Shop ID and password are shown once, with the copy saved to Downloads.
+  await until(window, shown('credentials'));
+  assert.equal(await window.webContents.executeJavaScript("document.getElementById('onb-cred-id').textContent"), 'trial-copy-centr-k7m2');
+  assert.equal(await window.webContents.executeJavaScript("document.getElementById('onb-cred-password').textContent"), 'Copy-Centre-9');
+  assert.match(await window.webContents.executeJavaScript("document.getElementById('onb-cred-saved').textContent"), /Saved to your Downloads folder as ScanItPrintIt-login-trial-copy-centr-k7m2\.txt/);
+  await window.webContents.executeJavaScript(`document.querySelector('.onb-view[data-view="credentials"] .onb-btn.primary').click()`);
   await until(window, shown('confirm'));
   assert.equal(await window.webContents.executeJavaScript("document.getElementById('onb-trial-time').textContent"), '24 hours');
   assert.equal(await window.webContents.executeJavaScript("document.getElementById('onb-trial-prints').textContent"), '10');
   assert.deepEqual(received, [{
-    shopName: 'Trial Copy Centre', phone: '9000000012',
+    shopName: 'Trial Copy Centre', phone: '9000000012', password: 'Copy-Centre-9',
     payout: { method: 'bank', accountHolder: 'Trial Copy Centre', accountNumber: '000001234567', ifsc: 'TEST0123456' },
   }]);
   await window.webContents.executeJavaScript(`document.querySelector('.onb-view[data-view="confirm"] .onb-btn.primary').click()`);

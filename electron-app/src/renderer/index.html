@@ -315,6 +315,8 @@
     .onb-field small { font-weight: 400; color: var(--o-dim); }
     .onb-card input, .onb-card select, .onb-card textarea { width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--o-line); background: var(--o-field); color: var(--o-text); font: inherit; font-weight: 400; outline: none; }
     .onb-card textarea { min-height: 70px; resize: vertical; }
+    /* Keep a field the browser flags as missing clear of the sticky footer when it scrolls to it. */
+    .onb-card input, .onb-card select { scroll-margin: 24px 0 120px; }
     .onb-card input::placeholder, .onb-card textarea::placeholder { color: var(--o-dim); }
     .onb-card input:focus, .onb-card select:focus, .onb-card textarea:focus { border-color: var(--o-accent); box-shadow: 0 0 0 3px var(--accent-ring); }
     .onb-card select option { background: var(--o-panel); }
@@ -380,6 +382,42 @@
     .onb-section h3 { font-size: 14px; margin: 0; }
     .onb-section h3 span { font-weight: 400; color: var(--o-dim); }
     .onb-note { color: var(--o-muted); font-size: 12px; margin: 0; line-height: 1.5; }
+    .onb-pass { position: relative; display: block; }
+    .onb-card .onb-pass input { padding-right: 46px; }
+    .onb-pass-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--o-muted); cursor: pointer; display: grid; place-items: center; }
+    .onb-pass-toggle:hover, .onb-pass-toggle[aria-pressed="true"] { color: var(--o-accent); background: var(--accent-light); }
+    .onb-login-card { border: 1px solid var(--o-line); border-radius: 16px; background: var(--o-field); overflow: hidden; }
+    .onb-login-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px 18px; }
+    .onb-login-row + .onb-login-row { border-top: 1px solid var(--o-line); }
+    .onb-login-row > span { color: var(--o-muted); font-size: 13px; font-weight: 600; }
+    .onb-login-row code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 20px; font-weight: 700; letter-spacing: .02em; color: var(--o-text); overflow-wrap: anywhere; user-select: all; }
+    .onb-login-row .onb-btn { min-height: 38px; padding: 0 16px; font-size: 13px; }
+    .onb-saved { margin-top: 16px; border-radius: 12px; padding: 12px 16px; font-size: 13.5px; line-height: 1.5; background: var(--success-bg); border: 1px solid var(--success-line); color: var(--success); }
+    .onb-saved.warn { background: var(--warning-bg); border-color: var(--warning-line); color: var(--warning); }
+    .onb-saved .onb-link { font-size: 13.5px; margin-left: 6px; }
+    .onb-saved b { word-break: break-all; }
+    .onb-actions .onb-btn .icon { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+    /* Trial details: everything fits without scrolling, UPI or bank, down to the 900 × 600 window. */
+    #trial-bank-fields:not([hidden]) { display: contents; }
+    #trial-form h1 { margin-bottom: 18px; }
+    #trial-form .onb-grid2 { gap: 12px 18px; }
+    #trial-form .onb-field { gap: 5px; }
+    #trial-form input:not([type="checkbox"]), #trial-form select { min-height: 42px; padding-top: 8px; padding-bottom: 8px; }
+    #trial-form .onb-section { margin-top: 0; padding-top: 12px; gap: 10px; }
+    #trial-form .onb-terms { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 14px; }
+    #trial-form .onb-footer { padding: 16px 0 24px; }
+    @media (max-height: 720px) {
+      #trial-form h1 { font-size: 22px; margin-bottom: 12px; }
+      #trial-form .onb-grid2 { gap: 8px 16px; }
+      #trial-form input:not([type="checkbox"]), #trial-form select { min-height: 36px; padding-top: 5px; padding-bottom: 5px; }
+      #trial-form .onb-section { padding-top: 8px; gap: 8px; }
+      #trial-form .onb-section h3 { font-size: 13px; }
+      #trial-form .onb-footer { padding: 10px 0 16px; }
+      #trial-form .onb-footer .onb-btn { min-height: 40px; }
+      #trial-form .onb-note { font-size: 11.5px; line-height: 1.4; }
+      #trial-form .onb-terms { padding: 7px 12px; }
+      .onb-main:has(#trial-form:not([hidden])) { padding-top: 22px; }
+    }
     .onb-star-note span, .onb-star { color: var(--danger); font-weight: 700; }
     .onb-star { margin-left: 2px; }
     .onb-terms { grid-column: 1 / -1; display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--o-line); border-radius: 12px; background: var(--o-field); }
@@ -546,30 +584,30 @@
         <!-- Step 1c: free trial details -->
         <form class="onb-view" data-view="details" id="trial-form" onsubmit="event.preventDefault(); doTrial()" hidden>
           <h1>Your shop details</h1>
-          <p class="onb-lead">We use these to set up your shop and to contact you about your trial. No payment gateway or payment confirmation required.</p>
           <div class="onb-grid2">
             <label class="onb-field">Shop name<input type="text" id="trial-name" maxlength="100" minlength="2" autocomplete="organization" required></label>
             <label class="onb-field">Mobile number<input type="tel" id="trial-phone" maxlength="28" autocomplete="tel" placeholder="10-digit mobile number" required></label>
+            <label class="onb-field">Create password<span class="onb-pass"><input type="password" id="trial-password" minlength="8" maxlength="200" autocomplete="new-password" placeholder="At least 8 characters" required oninput="checkTrialPasswords()"><button type="button" class="onb-pass-toggle" onclick="toggleTrialPasswords(this)" aria-label="Show password" aria-pressed="false"><svg class="icon"><use href="#i-eye"/></svg></button></span></label>
+            <label class="onb-field">Re-enter password<input type="password" id="trial-password2" minlength="8" maxlength="200" autocomplete="new-password" placeholder="Type it again" required oninput="checkTrialPasswords()"></label>
             <div class="onb-section">
               <h3>Payout details <span>(optional)</span></h3>
-              <div class="onb-grid2">
+              <div class="onb-grid2 onb-payout">
               <label class="onb-field">Receive payouts by<select id="trial-payout-method" onchange="showTrialPayoutMethod()" aria-describedby="trial-payout-hint">
                 <option value="upi" selected>UPI ID</option>
                 <option value="bank">Bank account</option>
               </select></label>
               <label class="onb-field" id="trial-upi-fields">UPI ID<input type="text" id="trial-upi" maxlength="100" placeholder="name@bank" pattern="[\w.\-]+@[A-Za-z0-9][A-Za-z0-9.\-]*" autocomplete="off"></label>
-              </div>
-              <div id="trial-bank-fields" class="onb-grid2" oninput="syncBankRequired()" hidden>
-                <label class="onb-field wide">Account holder name<input type="text" id="trial-account-holder" minlength="2" maxlength="100" autocomplete="off" disabled></label>
+              <div id="trial-bank-fields" oninput="syncBankRequired()" hidden>
+                <label class="onb-field">Account holder name<input type="text" id="trial-account-holder" minlength="2" maxlength="100" autocomplete="off" disabled></label>
                 <label class="onb-field">Account number<input type="text" id="trial-account-number" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" autocomplete="off" disabled></label>
                 <label class="onb-field">IFSC code<input type="text" id="trial-ifsc" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxlength="11" autocomplete="off" disabled></label>
               </div>
-              <p class="onb-note" id="trial-payout-hint">Where your shop receives the money customers pay for print orders. Optional for the trial: you can add it later.</p>
-              <p class="onb-note onb-star-note"><span aria-hidden="true">*</span> Payments are received the next day.</p>
+              </div>
+              <p class="onb-note onb-star-note" id="trial-payout-hint">Where customer payments for your print orders are sent. You can add it later. <span aria-hidden="true">*</span> Payments are received the next day.</p>
             </div>
             <div class="onb-terms wide">
-              <p class="onb-note">Please agree to our terms and conditions before continuing.</p>
               <label class="onb-check"><input type="checkbox" id="trial-terms" required oninvalid="this.setCustomValidity('Please agree to our terms and conditions before continuing.')" onchange="this.setCustomValidity('')"><span>I agree to the <button type="button" class="onb-link" onclick="window.api.openTerms()">Terms and Conditions</button><span class="onb-star" aria-hidden="true">*</span></span></label>
+              <p class="onb-note">Please agree to our terms and conditions before continuing.</p>
             </div>
           </div>
           <div class="onb-footer">
@@ -590,6 +628,19 @@
         </form>
 
         <!-- Step 2: confirm -->
+        <!-- Step 2a: the new trial's Shop ID and password -->
+        <div class="onb-view" data-view="credentials" hidden>
+          <h1>Your shop login</h1>
+          <p class="onb-lead">Save these details. Use them to log in to this app and on scanitprintit.in. When you move to a paid plan you keep the same Shop ID and password.</p>
+          <div class="onb-login-card">
+            <div class="onb-login-row"><span>Shop ID</span><code id="onb-cred-id"></code><button type="button" class="onb-btn" onclick="copyCredential('id')">Copy</button></div>
+            <div class="onb-login-row"><span>Password</span><code id="onb-cred-password"></code><button type="button" class="onb-btn" onclick="copyCredential('password')">Copy</button></div>
+          </div>
+          <div class="onb-saved" id="onb-cred-saved" role="status"></div>
+          <div class="onb-actions"><button type="button" class="onb-btn" id="onb-cred-download" onclick="downloadCredentials()"><svg class="icon"><use href="#i-download"/></svg>Download login</button></div>
+          <div class="onb-footer"><span class="onb-note">Keep this file private.</span><button type="button" class="onb-btn primary" onclick="showOnboarding('confirm')">I've saved it, continue</button></div>
+        </div>
+
         <div class="onb-view" data-view="confirm" hidden>
           <h1 id="onb-confirm-title">Your free trial is ready</h1>
           <p class="onb-lead" id="onb-confirm-lead">Try real printing with your own printer. Every feature is on.</p>
@@ -1137,7 +1188,7 @@ let trialClock = null;
 let trialTimer = null;
 
 // ─── Onboarding popup ─────────────────────────────────────────────────────────
-const ONBOARDING_STEP = { welcome: 1, connect: 1, register: 1, details: 1, pair: 1, confirm: 2, printers: 3, ready: 4 };
+const ONBOARDING_STEP = { welcome: 1, connect: 1, register: 1, details: 1, pair: 1, credentials: 2, confirm: 2, printers: 3, ready: 4 };
 // Set after a sign-in or trial in this window, so "Confirm" can show its details.
 let onboardingContext = null;
 
@@ -1160,6 +1211,7 @@ function showOnboarding(view) {
   options.hidden = support;
   document.getElementById('pair-error').hidden = true;
   if (view === 'details') showTrialPayoutMethod();
+  if (view === 'credentials') paintCredentials();
   if (view === 'confirm') paintOnboardingConfirm();
   if (view === 'printers') void loadOnboardingPrinters();
   if (view === 'ready') void loadOnboardingReady();
@@ -1200,7 +1252,8 @@ async function submitAccess(button, pendingText, action, path) {
       showPairError(result.error || 'Could not connect. Please try again.');
       return;
     }
-    onboardingContext = { path, trial: result.trial || null, shopName: result.shop?.name || null };
+    // credentials (Shop ID + password) live only in this window's memory until onboarding ends.
+    onboardingContext = { path, trial: result.trial || null, shopName: result.shop?.name || null, credentials: result.credentials || null };
     if (result.trial) showTrialStatus(result.trial, Date.now());
     await init();
   } catch {
@@ -1242,10 +1295,16 @@ async function doTrial(resume = false, source = null) {
     shopName: document.getElementById('trial-name').value,
     phone: document.getElementById('trial-phone').value,
     ...(filled ? { payout } : {}),
+    password: document.getElementById('trial-password').value,
   };
   const button = source || document.getElementById(resume ? 'trial-resume' : 'trial-btn');
   await submitAccess(button, resume ? 'Reconnecting…' : 'Starting trial…', async () => {
     const result = await window.api.startTrial(info);
+    if (result.success && result.credentials && !resume) result.credentials.password = info.password;
+    // Test builds only: say why the Shop ID screen is missing when the server is older than this app.
+    if (result.success && !resume && !result.credentials && !document.getElementById('onb-test-badge').hidden) {
+      showToast('Test build: the server sent no Shop ID, so it is running older website code. Deploy the website to see your Shop ID.', false);
+    }
     if (result.success && !resume) {
       form.reset();
       showTrialPayoutMethod();
@@ -1263,6 +1322,57 @@ function showTrialPayoutMethod() {
   bankFields.hidden = method !== 'bank';
   for (const input of bankFields.querySelectorAll('input')) input.disabled = method !== 'bank';
   syncBankRequired();
+}
+
+function checkTrialPasswords() {
+  const first = document.getElementById('trial-password');
+  const second = document.getElementById('trial-password2');
+  second.setCustomValidity(second.value && second.value !== first.value ? 'The passwords do not match.' : '');
+}
+
+function toggleTrialPasswords(button) {
+  const show = button.getAttribute('aria-pressed') !== 'true';
+  button.setAttribute('aria-pressed', String(show));
+  button.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  button.querySelector('use').setAttribute('href', show ? '#i-eye-off' : '#i-eye');
+  for (const id of ['trial-password', 'trial-password2']) document.getElementById(id).type = show ? 'text' : 'password';
+}
+
+function paintCredentials() {
+  const login = onboardingContext?.credentials;
+  if (!login) return showOnboarding('confirm');
+  document.getElementById('onb-cred-id').textContent = login.shopId;
+  document.getElementById('onb-cred-password').textContent = login.password || '';
+  const saved = document.getElementById('onb-cred-saved');
+  saved.classList.toggle('warn', !login.savedTo);
+  saved.replaceChildren();
+  if (login.savedTo) {
+    const name = login.savedTo.split(/[\\/]/).pop();
+    const show = Object.assign(document.createElement('button'), { type: 'button', className: 'onb-link', textContent: 'Show file' });
+    show.onclick = () => window.api.showCredentialsFile(login.savedTo);
+    const file = document.createElement('b'); file.textContent = name;
+    saved.append('✓ Saved to your Downloads folder as ', file, '.', show);
+  } else {
+    saved.textContent = 'Could not save a copy automatically. Click Download login and keep the file safe.';
+  }
+}
+
+async function copyCredential(which) {
+  const login = onboardingContext?.credentials;
+  if (!login) return;
+  const text = which === 'id' ? login.shopId : login.password;
+  try { await navigator.clipboard.writeText(text); showToast(which === 'id' ? 'Shop ID copied.' : 'Password copied.'); }
+  catch { showToast('Could not copy. Select the text and copy it instead.', false); }
+}
+
+async function downloadCredentials() {
+  const button = document.getElementById('onb-cred-download');
+  button.disabled = true;
+  try {
+    const result = await window.api.saveCredentialsAs();
+    if (result.success) showToast('Login saved.');
+    else if (!result.cancelled) showToast(result.error || 'Could not save the login file.', false);
+  } finally { button.disabled = false; }
 }
 
 // Bank details are optional, but once any is entered all three are needed.
@@ -2411,7 +2521,7 @@ async function init() {
 
   document.getElementById('main-app').style.display = 'flex';
   // A new sign-in or trial continues the onboarding popup over the dashboard.
-  if (auth.onboardingPending) showOnboarding(onboardingContext ? 'confirm' : 'printers');
+  if (auth.onboardingPending) showOnboarding(!onboardingContext ? 'printers' : onboardingContext.credentials ? 'credentials' : 'confirm');
   else hideOnboarding();
   try { updateRendererReadiness(await window.api.getRendererReadiness()); }
   catch { updateRendererReadiness({ status: 'failed', error: 'Unable to read print engine status.' }); }
