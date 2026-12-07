@@ -47,6 +47,7 @@ module.exports = {
     ipcMain.handle('auth:signIn', (_, details) => agent.signIn(details));
     ipcMain.handle('onboarding:complete', () => { store.set('onboardingDone', true); return { success: true }; });
     ipcMain.handle('trial:plans', () => shell.openExternal('https://www.scanitprintit.in/pricing'));
+    ipcMain.handle('trial:terms', () => shell.openExternal('https://www.scanitprintit.in/terms'));
 
     ipcMain.handle('auth:unpair', () => {
       const result = agent.signOut();
@@ -62,6 +63,7 @@ module.exports = {
         onboardingPending: !!store.get('token') && store.get('onboardingDone') === false,
         canResumeTrial: !!store.get('trialActivationKey'),
         diagnosticsOnly: agent.isDiagnosticsOnly(),
+        testBuild: agent.isTestBuild?.() === true,
         storePackage,
         shopName: store.get('shopName'),
         shopSlug: store.get('shopSlug'),

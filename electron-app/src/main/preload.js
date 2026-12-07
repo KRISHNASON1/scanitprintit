@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   signIn: (details) => ipcRenderer.invoke('auth:signIn', details),
   completeOnboarding: () => ipcRenderer.invoke('onboarding:complete'),
   openTrialPlans: () => ipcRenderer.invoke('trial:plans'),
+  openTerms: () => ipcRenderer.invoke('trial:terms'),
   unpair: () => ipcRenderer.invoke('auth:unpair'),
   getAuthState: () => ipcRenderer.invoke('auth:getState'),
 

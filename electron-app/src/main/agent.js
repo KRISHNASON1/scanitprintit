@@ -18,6 +18,9 @@ const { recordDiagnostic, getDiagnostics } = require('./diagnostics');
 const API_BASE = process.env.SCANITPRINTIT_API || 'https://www.scanitprintit.in/api';
 const CHECK_INTERVAL_MS = 30_000;
 const VERSION  = require('../../package.json').version;
+// Test installers are built with -c.extraMetadata.testBuild=true; release builds never set it.
+// Running from source (`electron .`) counts as a test build too, so the trial flow can be repeated.
+const TEST_BUILD = require('../../package.json').testBuild === true || process.defaultApp === true || process.env.SCANITPRINTIT_TEST_TRIALS === '1';
 
 // Shops can set a separate colour printer. Black & white (and anything without
 // a colour printer configured) uses the main printer, `selectedPrinter`.
@@ -417,6 +420,7 @@ module.exports = {
     return isPrinting;
   },
   isDiagnosticsOnly() { return diagnosticsOnly; },
+  isTestBuild() { return TEST_BUILD; },
 
   signOut() {
     if (isPrinting || isPolling) {
@@ -506,7 +510,8 @@ module.exports = {
     if (diagnosticsOnly) return { success: false, error: 'Open the installed shop app to start a trial.' };
     if (!store || store.get('token')) return { success: false, error: 'This app is already paired.' };
     const resume = details?.resume === true;
-    const originalKey = store.get('trialActivationKey');
+    // A test build starts every new trial fresh, so the trial flow can be tried again on one PC.
+    const originalKey = TEST_BUILD && !resume ? null : store.get('trialActivationKey');
     if (resume && !originalKey) return { success: false, error: 'Enter your shop details to start a trial.' };
     try {
       const key = originalKey || crypto.randomBytes(32).toString('hex');

@@ -88,21 +88,28 @@ app.whenReady().then(async () => {
   const valid = code => window.webContents.executeJavaScript(`${code}; document.getElementById('trial-form').checkValidity();`);
   assert.equal(await valid("document.getElementById('trial-start').click()"), false);
   assert.equal(await visible('details'), true);
-  // Shop name and mobile are required; payout details are optional.
+  // Shop name, mobile and the terms checkbox are required; payout details (UPI by default) are optional.
   assert.equal(await valid("document.getElementById('trial-name').value = 'Trial Copy Centre'"), false);
-  assert.equal(await valid("document.getElementById('trial-phone').value = '9000000012'"), true);
-  assert.equal(await valid(`
-    document.getElementById('trial-payout-method').value = 'upi';
-    document.getElementById('trial-payout-method').dispatchEvent(new Event('change'));
-  `), false);
+  assert.equal(await valid("document.getElementById('trial-phone').value = '9000000012'"), false);
+  assert.equal(await window.webContents.executeJavaScript("document.getElementById('trial-payout-method').value"), 'upi');
+  assert.equal(await window.webContents.executeJavaScript("[...document.getElementById('trial-payout-method').options].some(o => o.value === '')"), false);
+  assert.equal(await valid("document.getElementById('trial-terms').checked = true"), true);
+  assert.equal(await valid("document.getElementById('trial-upi').value = 'not-a-upi'"), false);
   assert.equal(await valid("document.getElementById('trial-upi').value = 'trial@examplebank'"), true);
   assert.equal(await valid(`
     document.getElementById('trial-payout-method').value = 'bank';
     document.getElementById('trial-payout-method').dispatchEvent(new Event('change'));
-  `), false);
-  assert.match(await window.webContents.executeJavaScript("document.getElementById('trial-form').textContent"), /No payment gateway or payment confirmation required/);
-  await window.webContents.executeJavaScript(`
+  `), true);
+  // Once one bank field is filled, all three are needed.
+  assert.equal(await valid(`
     document.getElementById('trial-account-holder').value = 'Trial Copy Centre';
+    document.getElementById('trial-bank-fields').dispatchEvent(new Event('input', { bubbles: true }));
+  `), false);
+  const formText = await window.webContents.executeJavaScript("document.getElementById('trial-form').textContent");
+  assert.match(formText, /No payment gateway or payment confirmation required/);
+  assert.match(formText, /Please agree to our terms and conditions before continuing/);
+  assert.match(formText, /Payments are received the next day/);
+  await window.webContents.executeJavaScript(`
     document.getElementById('trial-account-number').value = '000001234567';
     document.getElementById('trial-ifsc').value = 'TEST0123456';
     document.getElementById('trial-form').requestSubmit();

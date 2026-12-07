@@ -85,6 +85,7 @@ function setup(options = {}) {
     },
     './native-print': { printDocument: async (...args) => { prints++; return options.print?.(...args); } },
     './renderer-self-test': { fixturePdf: () => Buffer.from('%PDF-1.4 test page') },
+    ...(options.testBuild ? { '../../package.json': { ...require('../package.json'), testBuild: true } } : {}),
     './poster': { renderPosterPdf: async (args) => { (options.posters ??= []).push(args); return Buffer.from('%PDF-1.4 poster'); } },
   }, { ...timers, setInterval: (callback, delay) => { intervals.set(delay, callback); return delay; }, clearInterval: delay => intervals.delete(delay) });
   agent.start(store, (event, detail) => events.push({ event, detail }), { rendererReady: options.rendererReady !== false });
@@ -400,6 +401,25 @@ test('a new trial sends only the shop name and mobile, omits empty payout detail
   assert.deepEqual(Object.keys(requests[0]).sort(), ['key', 'phone', 'shopName']);
   assert.equal(s.data.onboardingDone, false);
   s.agent.stop();
+});
+
+test('only a test build starts each new trial with a fresh key; resume and release builds reuse it', async () => {
+  for (const testBuild of [false, true]) {
+    const keys = [];
+    const s = setup({ saved: {}, testBuild, trialRequest: body => {
+      keys.push(body.key);
+      return { status: 200, data: { success: true, token: 't', shop: { id: 'shop-' + keys.length, name: 'Copy Centre', slug: 'c' }, trial: { endsAt: '2026-12-06T08:00:00Z', serverTime: 1 } } };
+    } });
+    await s.agent.startTrial({ shopName: 'Copy Centre', phone: '9000000012' });
+    delete s.data.token;
+    await s.agent.startTrial({ shopName: 'Second Shop', phone: '9000000013' });
+    delete s.data.token;
+    await s.agent.startTrial({ resume: true });
+    assert.equal(s.agent.isTestBuild(), testBuild);
+    assert.equal(keys[0] === keys[1], !testBuild, 'new trial key');
+    assert.equal(keys[2], keys[1], 'resume uses the latest key');
+    s.agent.stop();
+  }
 });
 
 test('colour jobs and the colour test print use the colour printer, falling back to the main printer', async () => {

@@ -303,6 +303,8 @@
     .onb-steps li.done { color: var(--o-text); }
     .onb-steps li.done .onb-step-dot { background: var(--o-ok); border-color: var(--o-ok); color: #fff; font-size: 0; }
     .onb-steps li.done .onb-step-dot::before { content: '✓'; font-size: 15px; }
+    .onb-test-badge { position: relative; z-index: 1; margin-top: auto; padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--amber); color: var(--warning); font-size: 12px; font-weight: 600; line-height: 1.4; }
+    .onb-test-badge:not([hidden]) + .onb-help { margin-top: 14px; }
     .onb-help { margin-top: auto; position: relative; z-index: 1; color: var(--o-muted); font-size: 13px; line-height: 1.6; }
     .onb-help strong { color: var(--o-text); display: block; }
     .onb-main { display: flex; flex-direction: column; padding: 40px 44px 0; min-width: 0; min-height: 0; overflow-y: auto; }
@@ -378,6 +380,12 @@
     .onb-section h3 { font-size: 14px; margin: 0; }
     .onb-section h3 span { font-weight: 400; color: var(--o-dim); }
     .onb-note { color: var(--o-muted); font-size: 12px; margin: 0; line-height: 1.5; }
+    .onb-star-note span, .onb-star { color: var(--danger); font-weight: 700; }
+    .onb-star { margin-left: 2px; }
+    .onb-terms { grid-column: 1 / -1; display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--o-line); border-radius: 12px; background: var(--o-field); }
+    .onb-check { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; cursor: pointer; }
+    .onb-card .onb-check input { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--o-accent); cursor: pointer; box-shadow: none; }
+    .onb-check .onb-link { font-size: 14px; }
     .onb-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .onb-stat { border: 1px solid var(--o-line); border-radius: 14px; padding: 20px 22px; background: var(--o-field); }
     .onb-stat span { color: var(--o-muted); font-size: 13px; }
@@ -449,6 +457,7 @@
           <li data-step="3"><span class="onb-step-dot">3</span>Choose printers</li>
           <li data-step="4"><span class="onb-step-dot">4</span>Ready</li>
         </ol>
+        <div class="onb-test-badge" id="onb-test-badge" hidden>Test build · each free trial starts as a new shop</div>
         <div class="onb-help">Need help?<strong>WhatsApp +91 88285 92108</strong></div>
       </aside>
 
@@ -545,18 +554,22 @@
               <h3>Payout details <span>(optional)</span></h3>
               <div class="onb-grid2">
               <label class="onb-field">Receive payouts by<select id="trial-payout-method" onchange="showTrialPayoutMethod()" aria-describedby="trial-payout-hint">
-                <option value="">Add later</option>
-                <option value="upi">UPI ID</option>
+                <option value="upi" selected>UPI ID</option>
                 <option value="bank">Bank account</option>
               </select></label>
-              <label class="onb-field" id="trial-upi-fields" hidden>UPI ID<input type="text" id="trial-upi" maxlength="100" placeholder="name@bank" pattern="[\w.\-]+@[A-Za-z0-9][A-Za-z0-9.\-]*" autocomplete="off" required disabled></label>
+              <label class="onb-field" id="trial-upi-fields">UPI ID<input type="text" id="trial-upi" maxlength="100" placeholder="name@bank" pattern="[\w.\-]+@[A-Za-z0-9][A-Za-z0-9.\-]*" autocomplete="off"></label>
               </div>
-              <div id="trial-bank-fields" class="onb-grid2" hidden>
-                <label class="onb-field wide">Account holder name<input type="text" id="trial-account-holder" minlength="2" maxlength="100" autocomplete="off" required disabled></label>
-                <label class="onb-field">Account number<input type="text" id="trial-account-number" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" autocomplete="off" required disabled></label>
-                <label class="onb-field">IFSC code<input type="text" id="trial-ifsc" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxlength="11" autocomplete="off" required disabled></label>
+              <div id="trial-bank-fields" class="onb-grid2" oninput="syncBankRequired()" hidden>
+                <label class="onb-field wide">Account holder name<input type="text" id="trial-account-holder" minlength="2" maxlength="100" autocomplete="off" disabled></label>
+                <label class="onb-field">Account number<input type="text" id="trial-account-number" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" autocomplete="off" disabled></label>
+                <label class="onb-field">IFSC code<input type="text" id="trial-ifsc" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxlength="11" autocomplete="off" disabled></label>
               </div>
-              <p class="onb-note" id="trial-payout-hint">Where your shop receives customer payments after moving to a paid plan. You can add this later.</p>
+              <p class="onb-note" id="trial-payout-hint">Where your shop receives the money customers pay for print orders. Optional for the trial: you can add it later.</p>
+              <p class="onb-note onb-star-note"><span aria-hidden="true">*</span> Payments are received the next day.</p>
+            </div>
+            <div class="onb-terms wide">
+              <p class="onb-note">Please agree to our terms and conditions before continuing.</p>
+              <label class="onb-check"><input type="checkbox" id="trial-terms" required oninvalid="this.setCustomValidity('Please agree to our terms and conditions before continuing.')" onchange="this.setCustomValidity('')"><span>I agree to the <button type="button" class="onb-link" onclick="window.api.openTerms()">Terms and Conditions</button><span class="onb-star" aria-hidden="true">*</span></span></label>
             </div>
           </div>
           <div class="onb-footer">
@@ -1029,6 +1042,7 @@
   </div><!-- /main-app -->
 </div><!-- /app -->
 
+<script src="../../stub.js"></script>
 <script>
 // Paint the saved theme before anything loads (light by default).
 try { if (localStorage.getItem('sip-theme') === 'dark') document.body.classList.add('dark-theme'); } catch {}
@@ -1221,11 +1235,13 @@ async function doTrial(resume = false, source = null) {
     accountHolder: document.getElementById('trial-account-holder').value,
     accountNumber: document.getElementById('trial-account-number').value,
     ifsc: document.getElementById('trial-ifsc').value,
-  } : method === 'upi' ? { method, upiId: document.getElementById('trial-upi').value } : null;
+  } : { method, upiId: document.getElementById('trial-upi').value };
+  // Payout details are optional: send them only when something was entered.
+  const filled = Object.entries(payout).some(([key, value]) => key !== 'method' && value.trim());
   const info = resume ? { resume } : {
     shopName: document.getElementById('trial-name').value,
     phone: document.getElementById('trial-phone').value,
-    ...(payout ? { payout } : {}),
+    ...(filled ? { payout } : {}),
   };
   const button = source || document.getElementById(resume ? 'trial-resume' : 'trial-btn');
   await submitAccess(button, resume ? 'Reconnecting…' : 'Starting trial…', async () => {
@@ -1246,6 +1262,14 @@ function showTrialPayoutMethod() {
   const bankFields = document.getElementById('trial-bank-fields');
   bankFields.hidden = method !== 'bank';
   for (const input of bankFields.querySelectorAll('input')) input.disabled = method !== 'bank';
+  syncBankRequired();
+}
+
+// Bank details are optional, but once any is entered all three are needed.
+function syncBankRequired() {
+  const inputs = [...document.querySelectorAll('#trial-bank-fields input')];
+  const started = inputs.some(input => input.value.trim());
+  for (const input of inputs) input.required = started;
 }
 
 function showPairError(msg) {
@@ -1466,6 +1490,7 @@ async function showPairingRequired(message) {
   const auth = await window.api.getAuthState();
   document.getElementById('trial-options').dataset.support = String(auth.diagnosticsOnly);
   setTrialResume(auth.canResumeTrial);
+  document.getElementById('onb-test-badge').hidden = !auth.testBuild;
   onboardingContext = null;
   showOnboarding('welcome');
   showPairError(message);
@@ -2378,6 +2403,7 @@ async function init() {
   if (!auth.paired) {
     document.getElementById('trial-options').dataset.support = String(auth.diagnosticsOnly);
     setTrialResume(auth.canResumeTrial);
+    document.getElementById('onb-test-badge').hidden = !auth.testBuild;
     document.getElementById('main-app').style.display = 'none';
     showOnboarding('welcome');
     return;
