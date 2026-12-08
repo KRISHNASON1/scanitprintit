@@ -106,7 +106,8 @@ export async function GET(request: Request) {
   }
   if (!paid) return NextResponse.json({ status: 'PENDING' }, { headers: noStore });
   const shop = await prisma.shop.findUniqueOrThrow({
-    where: { id: agent.shopId }, select: { billingPlan: true, billingDueAt: true, trial: { select: { convertedAt: true } } },
+    where: { id: agent.shopId }, select: { billingPlan: true, billingDueAt: true, trial: { select: { convertedAt: true } }, user: { select: { id: true } } },
   });
-  return NextResponse.json({ status: 'PAID', ...planState(shop) }, { headers: noStore });
+  // hasOwnerLogin is false for a trial shop that has just paid: the app then asks for a password.
+  return NextResponse.json({ status: 'PAID', ...planState(shop), hasOwnerLogin: Boolean(shop.user) }, { headers: noStore });
 }

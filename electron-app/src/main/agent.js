@@ -634,6 +634,20 @@ module.exports = {
     }
   },
 
+  // A trial shop's Shop ID and password, created once the owner has paid for a plan.
+  async createOwnerLogin(password) {
+    if (!store?.get('token')) return { success: false, error: 'Log in to your shop first.' };
+    if (typeof password !== 'string' || !password) return { success: false, error: 'Enter a password.' };
+    try {
+      const res = await apiFetch('/agent/owner', 'POST', { password });
+      const data = res.json();
+      if (res.status !== 200 || typeof data.loginShopId !== 'string') return { success: false, error: data.error || 'Could not create your password. Please try again.' };
+      return { success: true, loginShopId: data.loginShopId, shopName: data.shopName || store.get('shopName') || '' };
+    } catch {
+      return { success: false, error: 'Could not reach ScanItPrintIt. Check your connection and try again.' };
+    }
+  },
+
   async planPaymentStatus(orderId) {
     const res = await apiFetch(`/agent/plan?order=${encodeURIComponent(orderId)}`);
     const data = res.json();

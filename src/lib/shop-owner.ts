@@ -27,3 +27,18 @@ export function generateShopLoginId(shopName: string) {
   const suffix = Array.from(randomBytes(4), byte => SHOP_ID_ALPHABET[byte % SHOP_ID_ALPHABET.length]).join('');
   return `${base}-${suffix}`;
 }
+
+/**
+ * Why an owner's chosen password is not strong enough, or null when it is. The Windows app checks the
+ * same rules before sending. 72 bytes is bcrypt's limit: anything longer would be cut silently.
+ */
+export function ownerPasswordProblem(password: unknown, avoid: (string | null | undefined)[] = []) {
+  if (typeof password !== 'string' || password.length < 8) return 'Use at least 8 characters.';
+  if (Buffer.byteLength(password) > 72) return 'Use a shorter password (at most 72 characters).';
+  if (!/\p{L}/u.test(password) || !/\p{N}/u.test(password)) return 'Use both letters and numbers.';
+  const lower = password.toLowerCase();
+  if (avoid.some(value => value && lower.includes(value.toLowerCase().replace(/\s+/g, '')))) {
+    return 'Do not use your shop name or mobile number in the password.';
+  }
+  return null;
+}

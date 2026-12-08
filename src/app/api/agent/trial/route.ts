@@ -11,7 +11,7 @@ import { parseDevice } from '@/lib/shop-devices';
 
 const MAX_NEW_TRIALS_PER_SOURCE = 5;
 const unavailable = 'A trial is already linked to these details. Use the original app or contact support.';
-const phoneUsed = 'This mobile number already has a free trial. Log in with your Shop ID and password, or use another mobile number.';
+const phoneUsed = 'This mobile number already has a free trial. Resume it on the PC where you started it, log in if you have bought a plan, or use another mobile number.';
 const trialSelect = {
   phone: true, startedAt: true, endsAt: true, convertedAt: true,
   shop: { select: { id: true, name: true, slug: true, agents: { select: { tokenHash: true } }, user: { select: { username: true } } } },
@@ -75,7 +75,8 @@ export async function POST(request: Request) {
     if (body?.address != null && (!address || address.length < 5 || address.length > 300 || /[\p{Cc}\p{Cf}]/u.test(address))) {
       return NextResponse.json({ error: 'Enter the shop address (5 to 300 characters).' }, { status: 400 });
     }
-    // The owner's password for their Shop ID. Windows app 1.1.x does not send one, so it stays optional here.
+    // Trials start without a password: the owner creates their Shop ID and password after paying for a plan
+    // (POST /api/agent/owner). Windows app builds from before that change still send one here, so it is accepted.
     const password = typeof body?.password === 'string' ? body.password : null;
     if (body?.password != null && (!password || password.length < 8 || password.length > 200)) {
       return NextResponse.json({ error: 'Choose a password of 8 to 200 characters.' }, { status: 400 });

@@ -958,3 +958,38 @@ test('agent sign-in counts every attempt before checking the password, so parall
   assert.equal((await signIn('right-password')).status, 429);
   assert.equal((await route.POST(new Request('http://localhost/api/agent/login', { method: 'POST', body: '{}' }))).status, 400);
 });
+
+test('a trial shop gets its Shop ID and password only after paying, and only once', async () => {
+  const shop = { name: 'Sharma Xerox', billingPlan: null, user: null, trial: { phone: '9000000031', convertedAt: null } };
+  const created = [];
+  const user = {
+    findUnique: async () => null,
+    create: async ({ data }) => { created.push(data); shop.user = { id: 'owner-1' }; return data; },
+  };
+  const route = load('src/app/api/agent/owner/route.ts', {
+    '@/lib/agent-auth': { getAuthenticatedAgent: async req => req.headers.get('authorization') === 'Bearer valid' ? agent : null },
+    '@/lib/passwords': { hashPassword: async password => 'hash:' + password },
+    '@/lib/prisma': { prisma: { shop: { findUnique: async () => shop }, user, $transaction: async callback => callback({ user }) } },
+  });
+  const send = (password, token = 'valid') => route.POST(new Request('https://example.test/api/agent/owner', {
+    method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ password }),
+  }));
+  assert.equal((await send('Copy-Centre-9', 'wrong')).status, 401);
+  // Still on the free trial: no login yet.
+  assert.equal((await send('Copy-Centre-9')).status, 403);
+  shop.billingPlan = 'MONTHLY';
+  assert.equal((await send('Copy-Centre-9')).status, 403, 'a plan set while the trial is unconverted is not a payment');
+  shop.trial.convertedAt = new Date();
+  for (const weak of ['short1', 'onlyletters', '1234567890', 'x1'.repeat(37), 'Sharmaxerox1', 'abc9000000031', 12345678]) {
+    assert.equal((await send(weak)).status, 400, String(weak));
+  }
+  const ok = await send('Copy-Centre-9');
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.match(body.loginShopId, /^sharma-xerox-[abcdefghjkmnpqrstuvwxyz23456789]{4}$/);
+  assert.deepEqual({ ...created[0] }, { username: body.loginShopId, password: 'hash:Copy-Centre-9', role: 'SHOP_OWNER', shopId: agent.shopId });
+  assert.equal(JSON.stringify(body).includes('Copy-Centre-9'), false);
+  // A second try cannot replace the login.
+  assert.equal((await send('Another-Pass-2')).status, 409);
+  assert.equal(created.length, 1);
+});

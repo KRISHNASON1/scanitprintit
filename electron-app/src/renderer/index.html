@@ -649,7 +649,7 @@
           </div>
           <div class="onb-footer">
             <button type="button" class="onb-btn" id="register-back" onclick="closePlans()">Back</button>
-            <span class="onb-note">Pay securely in the app by UPI, card or net banking. You keep the same Shop ID and password.</span>
+            <span class="onb-note">Pay securely in the app by UPI, card or net banking. After paying you create your password and get your Shop ID.</span>
           </div>
         </div>
 
@@ -659,8 +659,6 @@
           <div class="onb-grid2">
             <label class="onb-field">Shop name<input type="text" id="trial-name" maxlength="100" minlength="2" autocomplete="organization" required></label>
             <label class="onb-field">Mobile number<input type="tel" id="trial-phone" maxlength="28" autocomplete="tel" placeholder="10-digit mobile number" required></label>
-            <label class="onb-field">Create password<span class="onb-pass"><input type="password" id="trial-password" minlength="8" maxlength="200" autocomplete="new-password" placeholder="At least 8 characters" required oninput="checkTrialPasswords()"><button type="button" class="onb-pass-toggle" onclick="toggleTrialPasswords(this)" aria-label="Show password" aria-pressed="false"><svg class="icon"><use href="#i-eye"/></svg></button></span></label>
-            <label class="onb-field">Re-enter password<input type="password" id="trial-password2" minlength="8" maxlength="200" autocomplete="new-password" placeholder="Type it again" required oninput="checkTrialPasswords()"></label>
             <div class="onb-section">
               <h3>Payout details <span>(optional)</span></h3>
               <div class="onb-grid2 onb-payout">
@@ -712,6 +710,18 @@
           <div class="onb-actions"><button type="button" class="onb-btn" id="onb-cred-download" onclick="downloadCredentials()"><svg class="icon"><use href="#i-download"/></svg>Download login</button></div>
           <div class="onb-footer"><span class="onb-note" id="onb-cred-note">Keep this file private.</span><button type="button" class="onb-btn" id="onb-cred-switch" onclick="useDifferentAccount(this)" hidden>Use a different account</button><button type="button" class="onb-btn primary" id="onb-cred-continue" onclick="continueFromCredentials()">I've saved it, continue</button></div>
         </div>
+
+        <!-- Step 2b: after paying, the owner chooses a password and gets their Shop ID -->
+        <form class="onb-view" data-view="password" id="owner-form" onsubmit="event.preventDefault(); createOwnerPassword()" hidden>
+          <h1>Payment received</h1>
+          <p class="onb-lead" id="owner-lead">Now create a password. We will give you a Shop ID to log in with it on this app and on scanitprintit.in.</p>
+          <div class="onb-grid2">
+            <label class="onb-field">Create password<span class="onb-pass"><input type="password" id="owner-password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters" required oninput="checkOwnerPasswords()"><button type="button" class="onb-pass-toggle" onclick="toggleOwnerPasswords(this)" aria-label="Show password" aria-pressed="false"><svg class="icon"><use href="#i-eye"/></svg></button></span></label>
+            <label class="onb-field">Re-enter password<input type="password" id="owner-password2" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Type it again" required oninput="checkOwnerPasswords()"></label>
+          </div>
+          <p class="onb-note" id="owner-rules">Use at least 8 characters with both letters and numbers. Do not use your shop name or mobile number.</p>
+          <div class="onb-footer"><button type="button" class="onb-btn" onclick="skipOwnerPassword()">Do this later</button><button class="onb-btn primary" id="owner-btn">Create password</button></div>
+        </form>
 
         <div class="onb-view" data-view="confirm" hidden>
           <h1 id="onb-confirm-title">Your free trial is ready</h1>
@@ -1340,7 +1350,7 @@ let trialClock = null;
 let trialTimer = null;
 
 // ─── Onboarding popup ─────────────────────────────────────────────────────────
-const ONBOARDING_STEP = { welcome: 1, connect: 1, register: 1, details: 1, pair: 1, credentials: 2, confirm: 2, printers: 3, ready: 4 };
+const ONBOARDING_STEP = { welcome: 1, connect: 1, register: 1, details: 1, pair: 1, credentials: 2, password: 2, confirm: 2, printers: 3, ready: 4 };
 // Set after a sign-in or trial in this window, so "Confirm" can show its details.
 let onboardingContext = null;
 
@@ -1353,7 +1363,7 @@ function showOnboarding(view) {
   if (view !== 'register') plansFromApp = false;
   document.getElementById('register-back').textContent = plansFromApp ? 'Close' : 'Back';
   document.getElementById('onb-plans-lead').textContent = plansFromApp
-    ? 'Pay in the app. Your shop, Shop ID and password stay the same.'
+    ? 'Pay in the app. Your shop and its orders stay the same.'
     : 'Every plan includes unlimited prints, QR ordering and the owner dashboard.';
   document.getElementById('signin-back').hidden = support;
   screen.style.display = 'flex';
@@ -1370,10 +1380,12 @@ function showOnboarding(view) {
   if (view === 'connect') void paintSavedLogin();
   if (view === 'details') showTrialPayoutMethod();
   if (view === 'credentials') paintCredentials();
+  if (view === 'password') paintOwnerPassword();
   if (view === 'confirm') paintOnboardingConfirm();
+  if (view === 'confirm' && onboardingContext?.path === 'trial' && onboardingContext?.trial) launchConfetti();
   if (view === 'printers') void loadOnboardingPrinters();
   if (view === 'ready') void loadOnboardingReady();
-  const focus = { welcome: 'onb-login', connect: 'signin-id', register: 'trial-start', details: 'trial-name', pair: 'pair-input' }[view];
+  const focus = { welcome: 'onb-login', connect: 'signin-id', register: 'trial-start', details: 'trial-name', pair: 'pair-input', password: 'owner-password' }[view];
   if (focus) document.getElementById(focus).focus();
 }
 
@@ -1420,7 +1432,7 @@ function paintPlanIntent() {
     : "Set up this PC to receive and print your shop's orders.";
   document.querySelector('#onb-register .onb-pill').hidden = Boolean(label);
   document.getElementById('onb-register-text').textContent = label
-    ? `New shop. Create your Shop ID, then pay for ${label}.`
+    ? `New shop. Enter your shop details, then pay for ${label}.`
     : 'New shop. Pick a plan or start a free trial.';
 }
 
@@ -1477,7 +1489,7 @@ async function watchPlanPayment(orderId) {
     await new Promise(resolve => setTimeout(resolve, 5000));
     const status = await window.api.checkPlanPayment(orderId).catch(() => null);
     if (status?.status === 'PAID') {
-      return void await showPlanPaid({ plan: status.plan, nextDueAt: status.nextDueAt, login: null });
+      return void await showPlanPaid({ plan: status.plan, nextDueAt: status.nextDueAt, needsPassword: status.hasOwnerLogin === false, login: null });
     }
   }
   showToast('We have not received the payment yet. If money left your account, message us on WhatsApp and we will activate your plan.', false);
@@ -1487,12 +1499,14 @@ async function showPlanPaid(result) {
   onboardingContext = {
     path: 'plan', shopName: result.login?.shopName || onboardingContext?.shopName || null,
     paidPlan: { plan: result.plan, nextDueAt: result.nextDueAt },
-    credentials: result.login ? { shopId: result.login.shopId, password: result.login.password, savedTo: null } : null,
+    // A trial shop has no Shop ID yet: the owner creates a password first, then gets one.
+    credentials: result.login && !result.needsPassword ? { shopId: result.login.shopId, password: result.login.password, savedTo: null } : null,
   };
   plansFromApp = false;
   if (result.signedIn) await init();
   else void loadDashboard();
-  if (onboardingContext.credentials) showOnboarding('credentials');
+  if (result.needsPassword) showOnboarding('password');
+  else if (onboardingContext.credentials) showOnboarding('credentials');
   else {
     const auth = await window.api.getAuthState();
     if (auth.onboardingPending) showOnboarding('confirm');
@@ -1550,11 +1564,26 @@ async function forgetSavedLogin() {
   showToast('Saved login removed from this PC.');
 }
 
-function paintPlanSettings(plan, trial) {
+let ownerPasswordPrompted = false;
+
+function openOwnerPassword() {
+  const plan = state.dashboardData?.plan;
+  onboardingContext = { ...(onboardingContext || { path: 'plan' }), paidPlan: plan || null };
+  showOnboarding('password');
+}
+
+function paintPlanSettings(plan, trial, needsPassword = false) {
   const name = document.getElementById('set-plan-name');
   const desc = document.getElementById('set-plan-desc');
   const button = document.getElementById('set-plan-btn');
-  if (plan?.plan) {
+  button.onclick = openPlans;
+  if (plan?.plan && needsPassword) {
+    name.textContent = `${PLAN_LABELS[plan.plan] || plan.plan} plan`;
+    desc.textContent = 'Paid. Create your password to get your Shop ID.';
+    button.textContent = 'Create password';
+    button.hidden = false;
+    button.onclick = openOwnerPassword;
+  } else if (plan?.plan) {
     name.textContent = `${PLAN_LABELS[plan.plan] || plan.plan} plan`;
     desc.textContent = plan.plan === 'LIFETIME' && !plan.nextDueAt ? 'Paid for life. Nothing more to pay.'
       : planPeriodText(plan).replace(/^Your \S+ plan is active/, 'Active') + ' Renew any time; the new period starts when this one ends.';
@@ -1636,22 +1665,18 @@ async function doTrial(resume = false, source = null) {
     shopName: document.getElementById('trial-name').value,
     phone: document.getElementById('trial-phone').value,
     ...(filled ? { payout } : {}),
-    password: document.getElementById('trial-password').value,
   };
   const button = source || document.getElementById(resume ? 'trial-resume' : 'trial-btn');
   await submitAccess(button, resume ? 'Reconnecting…' : 'Starting trial…', async () => {
     const result = await window.api.startTrial(info);
-    if (result.success && result.credentials && !resume) result.credentials.password = info.password;
-    // Test builds only: say why the Shop ID screen is missing when the server is older than this app.
-    if (result.success && !resume && !result.credentials && !document.getElementById('onb-test-badge').hidden) {
-      showToast('Test build: the server sent no Shop ID, so it is running older website code. Deploy the website to see your Shop ID.', false);
-    }
     if (result.success && !resume) {
       form.reset();
       showTrialPayoutMethod();
     }
     return result;
   }, 'trial');
+  // A plan picked before registering is paid for as soon as the shop exists; the password comes after.
+  if (!resume && pendingPlan && (await window.api.getAuthState()).paired) await buyPlan(pendingPlan);
 }
 
 function showTrialPayoutMethod() {
@@ -1665,28 +1690,79 @@ function showTrialPayoutMethod() {
   syncBankRequired();
 }
 
-function checkTrialPasswords() {
-  const first = document.getElementById('trial-password');
-  const second = document.getElementById('trial-password2');
+// The same rules the server applies (ownerPasswordProblem in src/lib/shop-owner.ts).
+function ownerPasswordProblem(password) {
+  if (password.length < 8) return 'Use at least 8 characters.';
+  if (new TextEncoder().encode(password).length > 72) return 'Use a shorter password (at most 72 characters).';
+  if (!/\p{L}/u.test(password) || !/\p{N}/u.test(password)) return 'Use both letters and numbers.';
+  return '';
+}
+
+function checkOwnerPasswords() {
+  const first = document.getElementById('owner-password');
+  const second = document.getElementById('owner-password2');
+  first.setCustomValidity(first.value ? ownerPasswordProblem(first.value) : '');
   second.setCustomValidity(second.value && second.value !== first.value ? 'The passwords do not match.' : '');
 }
 
-function toggleTrialPasswords(button) {
+function toggleOwnerPasswords(button) {
   const show = button.getAttribute('aria-pressed') !== 'true';
   button.setAttribute('aria-pressed', String(show));
   button.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   button.querySelector('use').setAttribute('href', show ? '#i-eye-off' : '#i-eye');
-  for (const id of ['trial-password', 'trial-password2']) document.getElementById(id).type = show ? 'text' : 'password';
+  for (const id of ['owner-password', 'owner-password2']) document.getElementById(id).type = show ? 'text' : 'password';
+}
+
+function paintOwnerPassword() {
+  const paid = onboardingContext?.paidPlan;
+  document.getElementById('owner-lead').textContent = `${paid ? planPeriodText(paid) + ' ' : ''}Now create a password. We will give you a Shop ID to log in with it on this app and on scanitprintit.in.`;
+}
+
+// Later: Settings → Plan → Create password brings this screen back.
+async function skipOwnerPassword() {
+  if (ownerPasswordBusy) return;
+  showToast('You can create your password any time from Settings → Plan.');
+  if ((await window.api.getAuthState()).onboardingPending) return showOnboarding('confirm');
+  hideOnboarding();
+}
+
+let ownerPasswordBusy = false;
+async function createOwnerPassword() {
+  if (ownerPasswordBusy) return;
+  checkOwnerPasswords();
+  const form = document.getElementById('owner-form');
+  if (!form.reportValidity()) return;
+  const password = document.getElementById('owner-password').value;
+  const button = document.getElementById('owner-btn');
+  ownerPasswordBusy = true;
+  button.disabled = true;
+  button.textContent = 'Creating…';
+  try {
+    const result = await window.api.createOwnerLogin(password);
+    if (!result.success) return void showToast(result.error || 'Could not create your password. Please try again.', false);
+    form.reset();
+    onboardingContext = { ...(onboardingContext || { path: 'plan' }), newLogin: true, credentials: { ...result.credentials, password } };
+    void loadDashboard();
+    showOnboarding('credentials');
+  } catch {
+    showToast('Could not create your password. Please try again.', false);
+  } finally {
+    ownerPasswordBusy = false;
+    button.disabled = false;
+    button.textContent = 'Create password';
+  }
 }
 
 function paintCredentials() {
   const login = onboardingContext?.credentials;
   if (!login) return showOnboarding('confirm');
-  const paid = onboardingContext.paidPlan;
-  document.getElementById('onb-cred-title').textContent = paid ? 'Payment received' : 'Your shop login';
+  // A login made just now (after paying) is saved like a new one; an existing one is only shown again.
+  const fresh = Boolean(onboardingContext.newLogin);
+  const paid = fresh ? null : onboardingContext.paidPlan;
+  document.getElementById('onb-cred-title').textContent = fresh ? 'Your Shop ID is ready' : paid ? 'Payment received' : 'Your shop login';
   document.getElementById('onb-cred-lead').textContent = paid
     ? `${planPeriodText(paid)} Your Shop ID and password stay the same. Download them again if you need a copy.`
-    : 'Save these details. Use them to log in to this app and on scanitprintit.in. When you move to a paid plan you keep the same Shop ID and password.';
+    : 'Save these details. Use them to log in to this app and on scanitprintit.in. Renewing or changing your plan keeps the same Shop ID and password.';
   document.getElementById('onb-cred-switch').hidden = !paid;
   document.getElementById('onb-cred-note').hidden = Boolean(paid);
   document.getElementById('onb-cred-continue').textContent = paid ? 'Continue'
@@ -1807,6 +1883,98 @@ async function removeDevice(device, button) {
 function showPairError(msg) {
   const el = document.getElementById('pair-error');
   el.textContent = msg; el.hidden = !msg;
+}
+
+// Celebration when a free trial is claimed: four streams of confetti shoot up
+// from the bottom edge one after another, right to left. Each stream climbs to near
+// the top, then its pieces spread out and flutter down over the whole window.
+function launchConfetti() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.getElementById('confetti-layer')?.remove();
+  const canvas = document.createElement('canvas');
+  canvas.id = 'confetti-layer';
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:10000';
+  document.body.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const size = () => { canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  size();
+  window.addEventListener('resize', size);
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  // [hue, saturation, lightness]: purple, light violet, cyan and deep navy.
+  const palette = [[266, 92, 62], [266, 92, 62], [262, 90, 74], [190, 85, 62], [190, 85, 62], [226, 40, 18]];
+  const GRAVITY = 0.2;
+  // Four launch points along the bottom edge; they fire right to left.
+  const LAUNCH_POINTS = [0.85, 0.62, 0.38, 0.15];
+  const perStream = Math.round(Math.min(130, Math.max(80, innerHeight / 8)));
+  const STAGGER = 260, STREAM_TIME = 900; // ms between streams, ms each stream keeps firing
+  const pieces = [];
+  for (let s = 0; s < LAUNCH_POINTS.length; s++) {
+    const baseX = innerWidth * LAUNCH_POINTS[s];
+    const startAt = s * STAGGER;
+    for (let i = 0; i < perStream; i++) {
+      // Enough upward speed to climb 70-100% of the window before gravity wins.
+      const climb = innerHeight * rand(0.7, 1.0);
+      pieces.push({
+        launchAt: startAt + (i / perStream) * STREAM_TIME,
+        launched: false,
+        x: baseX + rand(-10, 10), y: innerHeight + 10,
+        vx: rand(-1.4, 1.4), vy: -Math.sqrt(2 * GRAVITY * climb),
+        terminal: rand(2.4, 4.2),
+        color: palette[Math.floor(Math.random() * palette.length)],
+        w: rand(7, 11), h: rand(4, 6),
+        rot: rand(0, Math.PI * 2), rotSpeed: rand(-0.06, 0.06),
+        flip: rand(0, Math.PI * 2), flipSpeed: rand(0.06, 0.16),
+        sway: rand(0, Math.PI * 2), swaySpeed: rand(0.03, 0.06), swayWidth: rand(0.8, 2.2),
+      });
+    }
+  }
+
+  const started = performance.now();
+  let last = started;
+  const tick = now => {
+    const dt = Math.min(2.5, (now - last) / 16.67);
+    last = now;
+    const elapsed = now - started;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    let alive = 0;
+    for (const p of pieces) {
+      if (!p.launched) {
+        if (elapsed < p.launchAt) { alive++; continue; }
+        p.launched = true;
+      }
+      p.flip += p.flipSpeed * dt;
+      p.rot += p.rotSpeed * dt;
+      p.vy += GRAVITY * dt;
+      const falling = p.vy >= p.terminal;
+      if (falling) {
+        // Past the top of its climb: drift down at paper speed, swaying side to side.
+        p.vy = p.terminal;
+        p.sway += p.swaySpeed * dt;
+        p.x += Math.sin(p.sway) * p.swayWidth * dt;
+      }
+      p.vx *= Math.pow(0.99, dt);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (falling && p.y > innerHeight + 20) continue;
+      alive++;
+      // Each piece tumbles end over end: it shrinks as it turns edge-on,
+      // and its back face is a shade darker than the front.
+      const c = Math.cos(p.flip);
+      const [hue, sat, light] = p.color;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot + Math.sin(p.sway) * 0.4);
+      ctx.fillStyle = `hsl(${hue} ${sat}% ${light + (c > 0 ? 6 * c : 12 * c)}%)`;
+      ctx.fillRect(-p.w / 2, -p.h / 2 * Math.abs(c) - 0.5, p.w, p.h * Math.abs(c) + 1);
+      ctx.restore();
+    }
+    if (alive && elapsed < 16000) requestAnimationFrame(tick);
+    else { window.removeEventListener('resize', size); canvas.remove(); }
+  };
+  requestAnimationFrame(tick);
 }
 
 function paintOnboardingConfirm() {
@@ -1992,7 +2160,10 @@ async function finishOnboarding() {
 }
 
 async function doSignOut(button) {
-  if (!confirm('Sign out of this shop? This device will stop receiving orders until you pair it again or resume your trial.')) return;
+  const noLogin = state.dashboardData?.plan && state.dashboardData.hasOwnerLogin === false;
+  if (!confirm(noLogin
+    ? 'Sign out of this shop? You have not created a password yet, so you can come back only with "Resume my trial shop" on this PC.\n\nCreate your password first from Settings → Plan to log in anywhere.'
+    : 'Sign out of this shop? This device will stop receiving orders until you pair it again or resume your trial.')) return;
   const buttons = [document.getElementById('sidebar-sign-out'), document.getElementById('settings-sign-out')];
   buttons.forEach(item => { item.disabled = true; });
   button.textContent = 'Signing out…';
@@ -2223,7 +2394,14 @@ async function loadDashboard() {
     if (request !== dashboardRequest) return 'ok';
     state.dashboardData = data;
     if ('trial' in data) showTrialStatus(data.trial, data._cached ? data._cachedAt : Date.now());
-    if ('plan' in data || 'trial' in data) paintPlanSettings(data.plan, data.trial);
+    if ('plan' in data || 'trial' in data) paintPlanSettings(data.plan, data.trial, data.hasOwnerLogin === false);
+    // Paid but no password yet (the app closed after paying): ask for it once per app start.
+    if (data.plan && data.hasOwnerLogin === false && !data._cached && !ownerPasswordPrompted
+        && document.getElementById('pair-screen').style.display === 'none') {
+      ownerPasswordPrompted = true;
+      onboardingContext = { ...(onboardingContext || { path: 'plan' }), paidPlan: data.plan };
+      showOnboarding('password');
+    }
 
     if (data._cached) {
       const mins = Math.floor((Date.now() - data._cachedAt) / 60000);

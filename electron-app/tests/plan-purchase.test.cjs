@@ -115,11 +115,11 @@ test('the window reports paid when the payment lands just as the owner closes it
   assert.equal((await done).paid, true);
 });
 
-function setupPurchase({ token = null, saved = null, signIn, checkout, outcome }) {
+function setupPurchase({ token = null, saved = null, signIn, checkout, outcome, ownerLogin }) {
   const handlers = new Map();
   const store = memoryStore(token ? { token } : {});
   if (saved) createSavedLogin(store, safeStorage()).save(saved);
-  const calls = { signIn: [], checkout: [], windows: [] };
+  const calls = { signIn: [], checkout: [], windows: [], owner: [], files: [] };
   const agent = {
     isDiagnosticsOnly: () => false,
     webBase: () => 'https://www.scanitprintit.in',
@@ -132,12 +132,14 @@ function setupPurchase({ token = null, saved = null, signIn, checkout, outcome }
     signOut: () => { store.delete('token'); return { success: true }; },
     startPlanCheckout: async plan => { calls.checkout.push(plan); return checkout ?? { success: true, orderId: 'PLAN-1', paymentSessionId: 'sess', environment: 'SANDBOX' }; },
     planPaymentStatus: async () => ({ status: 'PAID', plan: 'MONTHLY', nextDueAt: '2027-01-07' }),
+    createOwnerLogin: async password => { calls.owner.push(password); return ownerLogin ?? { success: true, loginShopId: 'sharma-xerox-k7m2', shopName: 'Sharma Xerox' }; },
   };
   const ipc = load(path.resolve(__dirname, '../src/main/ipc-handlers.js'), {
     electron: { app: {}, nativeTheme: {}, shell: {}, safeStorage: safeStorage() },
     './agent': agent,
     './windows-printer': { getPrinterSnapshot: async () => ({ available: false }) },
     './saved-login': { createSavedLogin },
+    './credentials-file': { ...require('../src/main/credentials-file'), saveCredentialsFile: async (dir, info) => { calls.files.push({ ...info }); return path.join(dir, 'ScanItPrintIt-login-' + info.shopId + '.txt'); } },
     './plan-checkout': { openPlanCheckout: async options => { calls.windows.push(options); return outcome ?? { paid: true, status: 'PAID', plan: 'MONTHLY', nextDueAt: '2027-01-07' }; } },
   });
   ipc.register({ handle: (channel, handler) => handlers.set(channel, handler) }, store, { id: 'main' });
@@ -196,4 +198,30 @@ test('one payment window at a time', async () => {
   assert.match((await slow.invoke('plan:buy', 'MONTHLY')).error, /already open/);
   release({ cancelled: true });
   assert.equal((await first).cancelled, true);
+});
+
+test('a trial shop that just paid is told to create a password, which saves its new Shop ID', async () => {
+  const s = setupPurchase({ token: 't', outcome: { paid: true, status: 'PAID', plan: 'ANNUAL', nextDueAt: '2027-12-08', hasOwnerLogin: false } });
+  const paid = await s.invoke('plan:buy', 'ANNUAL');
+  assert.equal(paid.success, true);
+  assert.equal(paid.needsPassword, true);
+
+  const result = await s.invoke('owner:create', 'Copy-Centre-9');
+  assert.deepEqual(s.calls.owner, ['Copy-Centre-9']);
+  assert.equal(result.success, true);
+  assert.equal(result.credentials.shopId, 'sharma-xerox-k7m2');
+  assert.match(result.credentials.savedTo, /ScanItPrintIt-login-sharma-xerox-k7m2\.txt$/);
+  assert.equal(JSON.stringify(result).includes('Copy-Centre-9'), false, 'the password is not sent back to the window');
+  assert.deepEqual(s.calls.files, [{ shopName: 'Sharma Xerox', shopId: 'sharma-xerox-k7m2', password: 'Copy-Centre-9' }]);
+  // Saved (encrypted) so a later renewal can sign in without typing.
+  assert.deepEqual({ ...await s.invoke('login:saved') }, { shopId: 'sharma-xerox-k7m2', shopName: 'Sharma Xerox' });
+});
+
+test('a shop that already has a login is not asked for a password, and a refused password saves nothing', async () => {
+  const s = setupPurchase({ token: 't', outcome: { paid: true, status: 'PAID', plan: 'MONTHLY', hasOwnerLogin: true } });
+  assert.equal((await s.invoke('plan:buy', 'MONTHLY')).needsPassword, false);
+  const refused = setupPurchase({ token: 't', ownerLogin: { success: false, error: 'Use both letters and numbers.' } });
+  assert.deepEqual({ ...await refused.invoke('owner:create', 'abcdefgh') }, { success: false, error: 'Use both letters and numbers.' });
+  assert.deepEqual(refused.calls.files, []);
+  assert.equal(await refused.invoke('login:saved'), null);
 });

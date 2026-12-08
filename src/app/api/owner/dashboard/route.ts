@@ -12,7 +12,7 @@ async function getAgentAndShop(req: NextRequest) {
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   return prisma.agent.findFirst({
     where: { tokenHash },
-    include: { shop: { include: { pricingTiers: { orderBy: { minPages: 'asc' } }, trial: { select: trialAccessSelect } } } },
+    include: { shop: { include: { pricingTiers: { orderBy: { minPages: 'asc' } }, trial: { select: trialAccessSelect }, user: { select: { id: true } } } } },
   });
 }
 
@@ -73,6 +73,8 @@ export async function GET(req: NextRequest) {
       plan: agent.shop.billingPlan && (!trial || trial.convertedAt)
         ? { plan: agent.shop.billingPlan, nextDueAt: agent.shop.billingDueAt }
         : null,
+      // False for a trial shop: its owner creates a Shop ID and password after paying for a plan.
+      hasOwnerLogin: Boolean(agent.shop.user),
       settings: {
         autoPrintEnabled:  agent.shop.autoPrintEnabled,
         simulationEnabled: agent.shop.simulationEnabled,

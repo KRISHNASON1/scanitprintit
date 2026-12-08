@@ -1,6 +1,6 @@
 /**
- * credentials-file.js — The trial owner's Shop ID and password as a small text file,
- * saved to Downloads after signup so the owner can sign in again or move to a paid plan.
+ * credentials-file.js — The owner's Shop ID and password as a small text file, saved to
+ * Downloads once they are created (after paying for a plan) so the owner can sign in again.
  */
 
 const path = require('path');
@@ -19,7 +19,7 @@ function credentialsText({ shopName, shopId, password }, now = new Date()) {
     '',
     'Windows app: choose "Log in" and enter this Shop ID and password.',
     'Website    : https://www.scanitprintit.in/login (same Shop ID and password).',
-    'Moving to a paid plan keeps this Shop ID and password.',
+    'Renewing or changing your plan keeps this Shop ID and password.',
     '',
     'Keep this file private. Anyone with these details can open your shop.',
     `Help on WhatsApp: ${SUPPORT_WHATSAPP}`,

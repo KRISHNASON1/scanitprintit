@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   forgetLogin: () => ipcRenderer.invoke('login:forget'),
   buyPlan: (plan) => ipcRenderer.invoke('plan:buy', plan),
   checkPlanPayment: (orderId) => ipcRenderer.invoke('plan:check', orderId),
+  createOwnerLogin: (password) => ipcRenderer.invoke('owner:create', password),
   getAuthState: () => ipcRenderer.invoke('auth:getState'),
 
   // ── Dashboard ─────────────────────────────────────────────────────────────

@@ -45,6 +45,17 @@ module.exports = {
         return { ...result, credentials: { shopId: trialLogin.shopId, savedTo: null } };
       }
     });
+    // After paying, a trial owner chooses a password; the server creates their Shop ID.
+    ipcMain.handle('owner:create', async (_, password) => {
+      const result = await agent.createOwnerLogin(password);
+      if (!result.success) return result;
+      trialLogin = { shopName: result.shopName, shopId: result.loginShopId, password };
+      savedLogin.save(trialLogin);
+      // Save a copy to Downloads straight away so the owner cannot lose it. A failed save never fails the step.
+      let savedTo = null;
+      try { savedTo = await saveCredentialsFile(downloadsDir(), trialLogin); } catch {}
+      return { success: true, credentials: { shopId: trialLogin.shopId, savedTo } };
+    });
     ipcMain.handle('credentials:saveAs', async () => {
       const login = trialLogin || savedLogin.read();
       if (!login) return { success: false, error: 'Your login is no longer on this screen. Use the file saved in Downloads.' };
@@ -117,6 +128,8 @@ module.exports = {
           const login = trialLogin || savedLogin.read();
           return {
             success: true, signedIn, plan: outcome.plan || plan, nextDueAt: outcome.nextDueAt || null,
+            // A trial shop has no Shop ID yet: the owner creates a password next.
+            needsPassword: outcome.hasOwnerLogin === false,
             login: login ? { shopId: login.shopId, shopName: login.shopName, password: login.password } : null,
           };
         }
