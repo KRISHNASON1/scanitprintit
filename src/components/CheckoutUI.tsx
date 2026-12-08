@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, CircleAlert, Clock3, Copy, CreditCard, File, LoaderCircle, LockKeyhole, Printer, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, CircleAlert, Clock3, Copy, File, LoaderCircle, LockKeyhole, Printer, RotateCcw, Wallet } from 'lucide-react';
 import { SUPPORT_EMAIL } from '@/lib/marketing';
 import { CustomerPrintFrame, rupees } from './CustomerPrintFrame';
 import PrintQueueVoice from './PrintQueueVoice';
@@ -154,7 +154,7 @@ export default function CheckoutUI({ order }: { order: PrintOrderView }) {
         return;
       }
       if (!response.ok || !data.payment_session_id) throw new Error(data.error || 'Could not start payment.');
-      const mode = process.env.NEXT_PUBLIC_CASHFREE_ENV === 'PRODUCTION' ? 'production' : 'sandbox';
+      const mode = data.mode === 'production' ? 'production' : 'sandbox';
       const payment = await window.Cashfree!({ mode }).checkout({ paymentSessionId: data.payment_session_id, redirectTarget: '_self' });
       if (payment?.error) throw new Error(payment.error.message || 'Payment could not be started.');
       await checkStatus();
@@ -202,29 +202,31 @@ export default function CheckoutUI({ order }: { order: PrintOrderView }) {
     </section>
   );
   return (
-    <CustomerPrintFrame shop={order.shop.name} stage={isPayable || order.trialPrint ? 2 : 3} trialPrint={order.trialPrint}>
-      <section className={`${styles.hero} ${styles.checkoutHero}`} data-tone={isPayable ? 'quiet' : result.tone}>
+    <CustomerPrintFrame shop={order.shop.name} stage={isPayable || order.trialPrint || status === 'EXPIRED' ? 2 : 3} trialPrint={order.trialPrint}
+      done={status === 'PRINTED' || status === 'SIMULATED_PRINTED'}>
+      {!isPayable && <section className={`${styles.hero} ${styles.checkoutHero}`} data-tone={result.tone}>
         <div className={styles.heroContent}>
           <div aria-live="polite" aria-atomic="true">
             {confirmed && <p className={styles.confirmation}>{order.trialPrint ? 'Thank you! Free trial order received' : 'Thank you! Payment received'}</p>}
-            <h1>{isPayable ? 'Review your order' : result.title}</h1>
-            <p>{isPayable ? reviewDescription : result.description}</p>
+            <h1>{result.title}</h1>
+            <p>{result.description}</p>
           </div>
           {inPrintQueue && <PrintQueueVoice key={order.id} orderId={order.id} printing={status === 'PRINTING'} />}
         </div>
         <span className={styles.heroStatus} key={confirmed ? (status === 'PRINTED' ? 'ready' : 'confirmed') : 'default'} data-confirmed={confirmed} aria-hidden="true">
-          {isPayable ? <CreditCard size={34} /> : <StatusIcon size={34} />}
+          <StatusIcon size={34} />
         </span>
-      </section>
+      </section>}
 
       <div className={styles.columns}>
         {isPayable && summary}
         <section className={`${styles.card} ${styles.paymentCard}`} data-confirmed={confirmed} aria-labelledby="payment-heading">
-          <div className={styles.cardHeader}><h2 id="payment-heading">{isPayable ? 'Payment' : 'Your order number'}</h2></div>
+          <div className={styles.cardHeader}><h2 id="payment-heading">{isPayable ? 'Review & pay' : 'Your order number'}</h2></div>
+          {isPayable && <p className={styles.fieldHint}>{reviewDescription}</p>}
           {isPayable && order.paymentPauseReason ? (
             <p className={styles.notice}>{order.paymentPauseReason}</p>
           ) : isPayable ? (
-            <form onSubmit={pay} className={styles.payForm}>
+            <form id="pay-form" onSubmit={pay} className={styles.payForm}>
               <div className={styles.total}><span>Total to pay</span><strong>{amount}</strong></div>
               <label className={styles.nameLabel} htmlFor="pickup-name">Your name</label>
               <input id="pickup-name" name="name" autoComplete="name" placeholder="Enter your name" value={customerName}
@@ -233,11 +235,7 @@ export default function CheckoutUI({ order }: { order: PrintOrderView }) {
                 }} />
               <p id="name-help" className={styles.fieldHint}>The shop uses this name at pickup.</p>
               {payError && <p className={styles.error} role="alert">{payError}</p>}
-              <button className={styles.primary} type="submit" disabled={paying}>
-                {paying ? <><LoaderCircle size={17} className={styles.spinner} /> Opening payment…</> :
-                  <>Pay {amount} <ArrowRight size={18} /></>}
-              </button>
-              <p className={styles.securePay}><LockKeyhole size={14} /> UPI or card via Cashfree</p>
+              <p className={styles.securePay}><LockKeyhole size={14} /> UPI, cards and netbanking via Cashfree</p>
             </form>
           ) : (
             <div className={styles.pickup}>
@@ -257,6 +255,16 @@ export default function CheckoutUI({ order }: { order: PrintOrderView }) {
       </div>
       {statusError && !isTerminal && (
         <p className={styles.notice} role="status">Live status is unavailable. <button type="button" className={styles.inlineButton} onClick={checkStatus}>Check again</button></p>
+      )}
+      {isPayable && !order.paymentPauseReason && (
+        <div className={styles.pillDock}>
+          <div className={styles.payPill}>
+            <button className={styles.pillPrimary} type="submit" form="pay-form" data-busy={paying || undefined} disabled={paying}>
+              {paying ? <><LoaderCircle size={18} className={styles.spinner} /> Opening payment…</>
+                : <><Wallet size={19} className={styles.pillIcon} aria-hidden="true" /> Pay {amount.replace(/\.00$/, '')}</>}
+            </button>
+          </div>
+        </div>
       )}
       {isPayable && <div className={styles.checkoutFooter}>
         <span className={styles.reference}>Order #{order.orderNumber}</span>
