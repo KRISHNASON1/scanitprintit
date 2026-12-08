@@ -138,7 +138,10 @@ model Order {
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
+  /// The PC that claimed this order for printing. Only that PC may report its result.
+  claimedByAgentId   String?
   shop               Shop        @relation(fields: [shopId], references: [id])
+  claimedBy          Agent?      @relation(fields: [claimedByAgentId], references: [id], onDelete: SetNull)
   files              File[]
   payoutItems        ShopPayoutItem[]
   refunds            OrderRefund[]
@@ -220,16 +223,27 @@ model File {
   @@index([orderId])
 }
 
+/// One signed-in Windows PC. A shop can link up to MAX_SHOP_DEVICES PCs with the same Shop ID.
 model Agent {
   id              String      @id @default(uuid())
-  shopId          String      @unique
+  shopId          String
+  /// Random id each install keeps for life; apps older than 1.2 send none and share "legacy".
+  deviceId        String      @default("legacy")
+  deviceName      String?
+  /// Which orders this PC picks up: black & white, colour, or both.
+  printModes      PrintMode[] @default([BW, COLOR])
   tokenHash       String
   status          AgentStatus @default(OFFLINE)
   selectedPrinter String?
   lastSeenAt      DateTime    @default(now())
+  createdAt       DateTime    @default(now())
 
   shop            Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
   diagnostics     AgentDiagnostic[]
+  claimedOrders   Order[]
+
+  @@unique([shopId, deviceId])
+  @@index([tokenHash])
 }
 
 model AgentDiagnostic {

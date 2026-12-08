@@ -163,6 +163,17 @@
 
     /* ── Cards ── */
     .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow-sm); }
+    .device-list { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+    .device-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-subtle); }
+    .device-row .dot { flex: none; }
+    .device-main { flex: 1; min-width: 0; }
+    .device-main strong { display: block; font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .device-main span { font-size: 12px; color: var(--text-muted); }
+    .device-tag { flex: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: var(--accent-light); color: var(--accent-strong); }
+    .device-warning { font-size: 12.5px; padding: 8px 12px; border-radius: 8px; background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-line); }
+    .device-limit { margin-top: 12px; padding: 14px; border: 1px solid var(--accent-ring); border-radius: 12px; background: var(--accent-light); text-align: left; }
+    .device-limit p { margin: 0 0 10px; font-size: 13px; color: var(--text-primary); }
+    .device-limit .device-row { background: var(--bg-card); margin-top: 8px; }
     .card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-weight: 600; margin-bottom: 14px; }
     .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; position: relative; overflow: hidden; box-shadow: var(--shadow-sm); }
@@ -704,6 +715,7 @@
         </div>
 
         <div id="pair-error" class="error-msg" role="alert" hidden></div>
+        <div id="device-limit" class="device-limit" hidden></div>
       </section>
     </div>
   </div>
@@ -918,13 +930,33 @@
             <div class="card-title">Shop</div>
             <div class="settings-section">
               <div class="settings-row">
-                <div><div class="settings-label" id="set-shop-name">—</div><div class="settings-desc" id="set-shop-url">—</div></div>
+                <div><div class="settings-label" id="set-shop-name">—</div></div>
               </div>
               <div class="settings-row" style="flex-direction:column; align-items:flex-start; gap:12px;">
                 <div><div class="settings-label">Scan to print poster</div><div class="settings-desc">Put this at your counter so customers can send files from their phone.</div></div>
                 <div id="qr-preview-wrap"></div>
                 <button id="qr-download" class="btn" onclick="downloadQr()"><svg class="icon"><use href="#i-download"/></svg>Download poster (PNG)</button>
                 <span id="qr-status" class="settings-desc" role="status"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- PCs sharing this Shop ID -->
+          <div class="card">
+            <div class="card-title">PCs on this Shop ID</div>
+            <div class="settings-section">
+              <div class="settings-row">
+                <div><div class="settings-label">This PC prints</div><div class="settings-desc">Use one PC for black &amp; white and another for colour. Orders only go to a PC that prints their type.</div></div>
+                <select id="print-modes-select" style="width:230px;" onchange="savePrintModes()" aria-label="Orders this PC prints">
+                  <option value="BW,COLOR">Black &amp; white and colour</option>
+                  <option value="BW">Black &amp; white only</option>
+                  <option value="COLOR">Colour only</option>
+                </select>
+              </div>
+              <div class="settings-row" style="flex-direction:column; align-items:stretch; gap:10px;">
+                <div><div class="settings-label">Signed-in PCs <span id="devices-count" class="settings-desc"></span></div><div class="settings-desc">Log in with the same Shop ID and password on up to 3 PCs. Each order prints on only one of them.</div></div>
+                <div id="devices-list" class="device-list"></div>
+                <span id="devices-status" class="settings-desc" role="status"></span>
               </div>
             </div>
           </div>
@@ -1246,8 +1278,14 @@ async function submitAccess(button, pendingText, action, path) {
   button.disabled = true;
   button.textContent = pendingText;
   document.getElementById('pair-error').hidden = true;
+  document.getElementById('device-limit').hidden = true;
   try {
     const result = await action();
+    if (result.deviceLimit) {
+      // All three PCs are taken: the owner picks one to sign out, then this PC signs in.
+      showDeviceLimit(result.devices, replaceId => submitAccess(button, pendingText, () => action(replaceId), path));
+      return;
+    }
     if (!result.success) {
       showPairError(result.error || 'Could not connect. Please try again.');
       return;
@@ -1268,8 +1306,8 @@ async function submitAccess(button, pendingText, action, path) {
 async function doSignIn() {
   const shopId = document.getElementById('signin-id').value.trim();
   const password = document.getElementById('signin-password').value;
-  await submitAccess(document.getElementById('signin-btn'), 'Verifying…', async () => {
-    const result = await window.api.signIn({ shopId, password });
+  await submitAccess(document.getElementById('signin-btn'), 'Verifying…', async replaceDeviceId => {
+    const result = await window.api.signIn({ shopId, password, replaceDeviceId });
     if (result.success) document.getElementById('signin-password').value = '';
     return result;
   }, 'signin');
@@ -1380,6 +1418,77 @@ function syncBankRequired() {
   const inputs = [...document.querySelectorAll('#trial-bank-fields input')];
   const started = inputs.some(input => input.value.trim());
   for (const input of inputs) input.required = started;
+}
+
+const PRINT_MODE_LABELS = { 'BW,COLOR': 'Prints B&W and colour', BW: 'Prints B&W only', COLOR: 'Prints colour only' };
+
+function deviceSeenText(device) {
+  if (device.online) return 'Online now';
+  const seen = new Date(device.lastSeenAt);
+  return isNaN(seen) ? 'Offline' : `Last seen ${seen.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`;
+}
+
+function deviceRowHtml(device, action) {
+  return `<div class="device-row">
+    <span class="dot ${device.online ? 'green' : ''}" aria-hidden="true"></span>
+    <div class="device-main"><strong>${escapeHtml(device.name)}</strong><span>${escapeHtml(deviceSeenText(device))} · ${escapeHtml(PRINT_MODE_LABELS[(device.printModes || []).join(',')] || PRINT_MODE_LABELS['BW,COLOR'])}</span></div>
+    ${action}
+  </div>`;
+}
+
+function showDeviceLimit(devices, replaceWith) {
+  const box = document.getElementById('device-limit');
+  box.innerHTML = `<p><strong>This Shop ID is already signed in on 3 PCs.</strong> Choose one to sign out so this PC can take its place. That PC stops receiving orders.</p>`
+    + devices.map((device, index) => deviceRowHtml(device, `<button type="button" class="btn btn-sm" data-replace="${index}">Sign out &amp; use this PC</button>`)).join('');
+  box.querySelectorAll('[data-replace]').forEach(button => button.addEventListener('click', () => {
+    const device = devices[Number(button.dataset.replace)];
+    if (!confirm(`Sign out "${device.name}" and use this PC instead?`)) return;
+    box.hidden = true;
+    void replaceWith(device.id);
+  }));
+  box.hidden = false;
+}
+
+async function loadDevices() {
+  const status = document.getElementById('devices-status');
+  const modes = await window.api.getPrintModes().catch(() => ['BW', 'COLOR']);
+  document.getElementById('print-modes-select').value = modes.join(',');
+  const result = await window.api.listDevices().catch(() => null);
+  if (!result?.success) { status.textContent = result?.error || 'Could not load the signed-in PCs.'; return; }
+  paintDevices(result);
+}
+
+function paintDevices(result) {
+  const list = document.getElementById('devices-list');
+  document.getElementById('devices-status').textContent = '';
+  document.getElementById('devices-count').textContent = `(${result.devices.length} of ${result.maxDevices})`;
+  const online = result.devices.filter(device => device.online);
+  const missing = ['BW', 'COLOR'].filter(mode => online.length && !online.some(device => (device.printModes || []).includes(mode)));
+  const warning = missing.length ? `<div class="device-warning">No online PC prints ${missing.map(mode => mode === 'BW' ? 'black &amp; white' : 'colour').join(' or ')} orders. Those orders wait in the queue until one does.</div>` : '';
+  list.innerHTML = warning + result.devices.map((device, index) => deviceRowHtml(device, device.current
+    ? '<span class="device-tag">This PC</span>'
+    : `<button type="button" class="btn btn-sm" data-remove="${index}">Sign out</button>`)).join('');
+  list.querySelectorAll('[data-remove]').forEach(button => button.addEventListener('click', () => removeDevice(result.devices[Number(button.dataset.remove)], button)));
+}
+
+async function savePrintModes() {
+  const select = document.getElementById('print-modes-select');
+  select.disabled = true;
+  try {
+    const result = await window.api.setPrintModes(select.value.split(','));
+    if (!result.success) { showToast(result.error || 'Could not save. Try again.', false); await loadDevices(); return; }
+    paintDevices(result);
+    showToast('Saved. This PC now picks up only the orders it prints.');
+  } finally { select.disabled = false; }
+}
+
+async function removeDevice(device, button) {
+  if (!confirm(`Sign out "${device.name}"? It stops receiving orders until someone logs in on it again.`)) return;
+  button.disabled = true;
+  const result = await window.api.removeDevice(device.id);
+  if (!result.success) { button.disabled = false; showToast(result.error || 'Could not sign out that PC.', false); return; }
+  paintDevices(result);
+  showToast(`${device.name} was signed out.`);
 }
 
 function showPairError(msg) {
@@ -2046,11 +2155,10 @@ async function loadSettings() {
 
   // Shop info
   const auth = await window.api.getAuthState();
-  const shopUrl = `https://www.scanitprintit.in/s/${auth.shopSlug || ''}`;
   document.getElementById('set-shop-name').textContent = auth.shopName || '—';
-  document.getElementById('set-shop-url').textContent = shopUrl;
 
   void loadQrPoster();
+  void loadDevices();
 
   // Installed printers are configuration choices, not connection checks.
   const ps = await window.api.getPrinters();

@@ -19,20 +19,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ orderId
 
     const order = await prisma.order.findFirst({
       where: { id: orderId, shopId: agent.shopId },
-      select: { id: true, status: true, updatedAt: true, printedAt: true },
+      select: { id: true, status: true, updatedAt: true, printedAt: true, claimedByAgentId: true },
     });
     if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
-
     if (status === 'PRINTING') {
+      // The claim is one conditional update, so when several PCs try at once exactly one wins.
       const updated = await prisma.order.updateMany({
         where: { id: order.id, shopId: agent.shopId, status: 'PAID_QUEUED', refunds: { none: {} } },
-        data: { status }
+        data: { status, claimedByAgentId: agent.id }
       });
       if (updated.count === 0) {
         return NextResponse.json({ error: 'Order is not queued for printing' }, { status: 409 });
       }
+    } else if (order.claimedByAgentId && order.claimedByAgentId !== agent.id) {
+      // Another PC of this shop claimed the order: only that PC may report its result. This
+      // stops a PC that lost the claim race from flagging (and so re-queueing) the order.
+      return NextResponse.json({ error: 'Another PC is handling this order.' }, { status: 409 });
     } else if (order.status !== status) {
       // A saved result can arrive after a retry requeued the job or after recovery
       // flagged it. A late update must never reverse a completed or cancelled order.

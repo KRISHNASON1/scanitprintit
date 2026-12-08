@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword } from '@/lib/passwords';
+import { DeviceLimitReached, linkDevice, parseDevice } from '@/lib/shop-devices';
 
 const MAX_ATTEMPTS = 10;
 const WINDOW_MINUTES = 15;
@@ -15,7 +16,7 @@ const locked = () => NextResponse.json(
 
 // Windows agent sign-in for shop owners: Shop ID is the owner's username.
 export async function POST(request: Request) {
-  const body: { shopId?: unknown; password?: unknown } | null = await request.json().catch(() => null);
+  const body: { shopId?: unknown; password?: unknown; deviceId?: unknown; deviceName?: unknown; replaceDeviceId?: unknown } | null = await request.json().catch(() => null);
   const username = typeof body?.shopId === 'string' ? body.shopId.trim() : '';
   const password = body?.password;
   if (!username || username.length > 100 || typeof password !== 'string' || !password || password.length > 200) {
@@ -58,16 +59,19 @@ export async function POST(request: Request) {
     const shop = user.shop;
     const token = randomBytes(32).toString('hex');
     const tokenHash = createHash('sha256').update(token).digest('hex');
-    const now = new Date();
-    // One agent per shop: signing in on this PC replaces the token of any previously linked PC.
-    await prisma.agent.upsert({
-      where: { shopId: shop.id },
-      create: { shopId: shop.id, tokenHash, status: 'ONLINE', lastSeenAt: now },
-      update: { tokenHash, status: 'ONLINE', lastSeenAt: now },
-    });
+    // Up to three PCs share a Shop ID. Signing in again on this PC keeps its slot; a fourth PC
+    // must choose which signed-in PC it replaces.
+    const replaceDeviceId = typeof body?.replaceDeviceId === 'string' ? body.replaceDeviceId : null;
+    await prisma.$transaction(tx => linkDevice(tx, shop.id, parseDevice(body), tokenHash, replaceDeviceId));
     await prisma.agentLoginAttempt.deleteMany({ where: { keyHash } });
     return NextResponse.json({ success: true, token, shop }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
+    if (error instanceof DeviceLimitReached) {
+      return NextResponse.json(
+        { error: `${error.message} Choose one to sign out, or sign out on that PC first.`, code: 'DEVICE_LIMIT', devices: error.devices },
+        { status: 409, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
     console.error('Agent login failed', error instanceof Error ? error.name : undefined);
     return unavailable();
   }

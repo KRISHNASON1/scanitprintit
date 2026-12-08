@@ -587,11 +587,11 @@ test('job polling signs only authenticated shop jobs, keeps desktop compatibilit
     '@/lib/print-download': helper,
     '@/lib/prisma': { prisma: {
       agent: { findFirst: async ({ where }) => where.tokenHash === crypto.createHash('sha256').update('valid').digest('hex')
-        ? { ...agent, status: 'ONLINE', lastSeenAt: new Date(), shop: { isTestShop: true, simulationEnabled: false } } : null,
+        ? { ...agent, status: 'ONLINE', lastSeenAt: new Date(), printModes: ['BW', 'COLOR'], shop: { isTestShop: true, simulationEnabled: false } } : null,
         updateMany: async () => assert.fail('a recent agent check-in should not be written again') },
       order: { findMany: async ({ where }) => {
         polls++; assert.equal(where.shopId, agent.shopId); assert.equal(where.status, 'PAID_QUEUED');
-        return [{ id: 'order-test', files }];
+        return [{ id: 'order-test', settings: { mode: 'BW' }, files }];
       } },
     } },
   });
@@ -932,7 +932,11 @@ test('agent sign-in counts every attempt before checking the password, so parall
       $queryRaw: async (_strings, keyHash) => { attempts.set(keyHash, (attempts.get(keyHash) || 0) + 1); return [{ count: attempts.get(keyHash) }]; },
       user: { findUnique: async ({ where }) => where.username === 'sharma-xerox'
         ? { password: 'hash', role: 'SHOP_OWNER', shop: { id: 'shop-1', name: 'Sharma Xerox', slug: 'sharma-xerox' } } : null },
-      agent: { upsert: async args => { agents.push(args); } },
+      // Linking the PC runs in its own transaction (it locks the shop row to enforce the PC limit).
+      $transaction: async work => work({
+        $queryRaw: async () => [],
+        agent: { findUnique: async () => null, findMany: async () => [], create: async args => { agents.push(args); return { id: 'agent-1' }; } },
+      }),
       agentLoginAttempt: { deleteMany: async ({ where }) => { attempts.delete(where.keyHash); } },
     } },
   });

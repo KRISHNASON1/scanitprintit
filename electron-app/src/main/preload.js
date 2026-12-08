@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld('api', {
   saveCredentialsAs: () => ipcRenderer.invoke('credentials:saveAs'),
   showCredentialsFile: (filePath) => ipcRenderer.invoke('credentials:show', filePath),
   unpair: () => ipcRenderer.invoke('auth:unpair'),
+  listDevices: () => ipcRenderer.invoke('devices:list'),
+  getPrintModes: () => ipcRenderer.invoke('devices:printModes'),
+  setPrintModes: (modes) => ipcRenderer.invoke('devices:setPrintModes', modes),
+  removeDevice: (id) => ipcRenderer.invoke('devices:remove', id),
   getAuthState: () => ipcRenderer.invoke('auth:getState'),
 
   // ── Dashboard ─────────────────────────────────────────────────────────────

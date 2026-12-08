@@ -86,11 +86,17 @@ module.exports = {
     ipcMain.handle('trial:plans', () => shell.openExternal('https://www.scanitprintit.in/pricing'));
     ipcMain.handle('trial:terms', () => shell.openExternal('https://www.scanitprintit.in/terms'));
 
-    ipcMain.handle('auth:unpair', () => {
-      const result = agent.signOut();
+    ipcMain.handle('auth:unpair', async () => {
+      const result = await agent.signOut();
       if (result.success) posterCache = undefined;
       return result;
     });
+
+    // PCs signed in with this Shop ID (up to three), and which orders this PC prints.
+    ipcMain.handle('devices:list', () => agent.listDevices());
+    ipcMain.handle('devices:printModes', () => agent.getPrintModes());
+    ipcMain.handle('devices:setPrintModes', (_, modes) => agent.setPrintModes(modes));
+    ipcMain.handle('devices:remove', (_, id) => agent.removeDevice(id));
 
     ipcMain.handle('auth:getState', () => {
       // Installs that were already paired before onboarding existed skip it.

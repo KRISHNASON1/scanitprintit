@@ -13,7 +13,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ sho
       where: { id: shopId },
       include: {
         user: { select: { username: true } },
-        agents: true,
+        agents: { orderBy: { lastSeenAt: 'desc' } },
         pricingTiers: true,
         _count: { select: { orders: true } },
       },

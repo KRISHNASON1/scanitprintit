@@ -7,6 +7,7 @@ import { defaultShopPricing, normalizeTrialPhone, SHOP_TRIAL_MS, trialPrintLimit
 import { encryptTrialPayout, parseTrialPayout } from '@/lib/trial-payout';
 import { hashPassword } from '@/lib/passwords';
 import { generateShopLoginId } from '@/lib/shop-owner';
+import { parseDevice } from '@/lib/shop-devices';
 
 const MAX_NEW_TRIALS_PER_SOURCE = 5;
 const unavailable = 'A trial is already linked to these details. Use the original app or contact support.';
@@ -34,7 +35,7 @@ async function reply(trial: Trial, token: string, isNew = false) {
 }
 
 export async function POST(request: Request) {
-  const body: { key?: unknown; shopName?: unknown; phone?: unknown; resume?: unknown; payout?: unknown; email?: unknown; address?: unknown; password?: unknown } | null = await request.json().catch(() => null);
+  const body: { key?: unknown; shopName?: unknown; phone?: unknown; resume?: unknown; payout?: unknown; email?: unknown; address?: unknown; password?: unknown; deviceId?: unknown; deviceName?: unknown } | null = await request.json().catch(() => null);
   const key = body?.key;
   if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) {
     return NextResponse.json({ error: 'Reopen the Windows app and try again.' }, { status: 400 });
@@ -113,7 +114,7 @@ export async function POST(request: Request) {
           shop: { create: {
             name: shopName, address, slug: `${slugBase || 'shop'}-${randomBytes(6).toString('hex')}`, status: 'ACTIVE', autoPrintEnabled: true,
             pricingTiers: { create: [...defaultShopPricing] },
-            agents: { create: { tokenHash, status: 'ONLINE', lastSeenAt: now } },
+            agents: { create: { tokenHash, status: 'ONLINE', lastSeenAt: now, ...parseDevice(body) } },
             ...(owner ? { user: owner } : {}),
           } },
         },
