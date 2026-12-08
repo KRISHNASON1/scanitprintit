@@ -24,13 +24,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sh
     }
 
     if (body.bwPricePerPage !== undefined || body.colorPricePerPage !== undefined) {
-      await prisma.shopPricingTier.deleteMany({ where: { shopId } });
-      await prisma.shopPricingTier.createMany({
-        data: [
-          { shopId, mode: 'BW', minPages: 1, pricePerPage: parseFloat(body.bwPricePerPage) || 5 },
-          { shopId, mode: 'COLOR', minPages: 1, pricePerPage: parseFloat(body.colorPricePerPage) || 10 },
-        ],
-      });
+      // Replace only the base prices; bulk rates (minPages > 1) are set from the agent.
+      await prisma.$transaction([
+        prisma.shopPricingTier.deleteMany({ where: { shopId, minPages: { lte: 1 } } }),
+        prisma.shopPricingTier.createMany({
+          data: [
+            { shopId, mode: 'BW', minPages: 1, pricePerPage: parseFloat(body.bwPricePerPage) || 5 },
+            { shopId, mode: 'COLOR', minPages: 1, pricePerPage: parseFloat(body.colorPricePerPage) || 10 },
+          ],
+        }),
+      ]);
     }
 
     // Reset owner password

@@ -19,6 +19,7 @@ function setup(options = {}) {
   let downloadStream;
   const requestedUrls = [];
   const apiRequests = [];
+  const apiCalls = [];
   if (options.refreshDownload) Object.assign(job.files[0], { id: 'file-1', refreshDownload: true });
   const client = {
     request(config, callback) {
@@ -28,10 +29,14 @@ function setup(options = {}) {
       req.setTimeout = () => {};
       req.destroy = () => {};
       req.end = () => queueMicrotask(() => {
-        apiRequests.push(config.path);
+        const [route, query = ''] = config.path.split('?');
+        apiRequests.push(route);
+        apiCalls.push({ method: config.method, route, query, body });
         let result = { status: 200, data: { success: true } };
         if (config.path === '/api/agent/trial' && options.trialRequest) result = options.trialRequest(body);
-        if (config.path === '/api/agent/jobs') {
+        if (config.path === '/api/agent/login' && options.loginRequest) result = options.loginRequest(body);
+        if (route === '/api/agent/devices' && options.devicesRequest) result = options.devicesRequest(config.method, query, body);
+        if (route === '/api/agent/jobs') {
           options.onJobsRequest?.();
           if (options.tokenRejected) result = { status: 401, data: { error: 'Invalid token' } };
           else result.data.jobs = state === 'PAID_QUEUED' ? [job] : [];
@@ -45,7 +50,8 @@ function setup(options = {}) {
         }
         if (body?.status) {
           statuses.push(body.status);
-          if (body.status === 'PRINTING' && options.claimRejected) result = { status: 409, data: { error: 'Already claimed' } };
+          if (options.statusRejected?.(body.status)) result = { status: 409, data: { error: 'Another PC is handling this order.' } };
+          else if (body.status === 'PRINTING' && options.claimRejected) result = { status: 409, data: { error: 'Already claimed' } };
           else if (body.status === 'PRINTED' && options.syncFails?.()) result = { status: 500, data: { error: 'Server unavailable' } };
           else state = body.status;
         }
@@ -84,9 +90,11 @@ function setup(options = {}) {
     },
     './native-print': { printDocument: async (...args) => { prints++; return options.print?.(...args); } },
     './renderer-self-test': { fixturePdf: () => Buffer.from('%PDF-1.4 test page') },
+    ...(options.testBuild ? { '../../package.json': { ...require('../package.json'), testBuild: true } } : {}),
+    './poster': { renderPosterPdf: async (args) => { (options.posters ??= []).push(args); return Buffer.from('%PDF-1.4 poster'); } },
   }, { ...timers, setInterval: (callback, delay) => { intervals.set(delay, callback); return delay; }, clearInterval: delay => intervals.delete(delay) });
   agent.start(store, (event, detail) => events.push({ event, detail }), { rendererReady: options.rendererReady !== false });
-  return { agent, data, events, statuses, timers, job, requestedUrls, apiRequests, get downloadStream() { return downloadStream; }, poll: () => intervals.get(30_000)(), get prints() { return prints; }, get state() { return state; }, get intervals() { return intervals; }, get downloadRequest() { return downloadRequest; } };
+  return { agent, data, events, statuses, timers, job, requestedUrls, apiRequests, apiCalls, get downloadStream() { return downloadStream; }, poll: () => intervals.get(30_000)(), get prints() { return prints; }, get state() { return state; }, get intervals() { return intervals; }, get downloadRequest() { return downloadRequest; } };
 }
 
 test('an idle paired agent uses the job request for its connectivity check', async () => {
@@ -171,7 +179,7 @@ test('signing out clears the local shop but keeps printer preferences and trial 
     selectedPrinter: 'Canon',
     trialActivationKey: 'trial-key',
   } });
-  assert.equal(s.agent.signOut().success, true);
+  assert.equal((await s.agent.signOut()).success, true);
   for (const key of ['token', 'shopId', 'shopName', 'shopSlug', 'dashboardCache', 'historyCache']) {
     assert.equal(s.data[key], undefined);
   }
@@ -193,16 +201,16 @@ test('signing out waits for a print and preserves its result until it syncs', as
   const poll = s.poll();
   await settle();
   assert.equal(s.prints, 1);
-  assert.equal(s.agent.signOut().success, false);
+  assert.equal((await s.agent.signOut()).success, false);
   completePrint();
   await poll;
   assert.equal(s.data.pendingStatuses['order-1'].status, 'PRINTED');
-  assert.equal(s.agent.signOut().success, false);
+  assert.equal((await s.agent.signOut()).success, false);
   assert.equal(s.data.token, 'paired-token');
   offline = false;
   await s.poll();
   assert.equal(s.state, 'PRINTED');
-  assert.equal(s.agent.signOut().success, true);
+  assert.equal((await s.agent.signOut()).success, true);
   assert.equal(s.prints, 1);
   s.agent.stop();
 });
@@ -333,6 +341,124 @@ test('a local printer test uses the real print service without a paid order or s
   s.agent.stop();
 });
 
+test('a paired shop test print renders its QR poster, in B&W or colour', async () => {
+  const posters = [];
+  const modes = [];
+  const s = setup({ posters, saved: { token: 'paired-token', shopName: 'Test Print Shop', shopSlug: 'test-print-shop' }, print: (_, settings) => { modes.push(settings.mode); } });
+  assert.equal((await s.agent.printTestPage()).success, true);
+  assert.equal((await s.agent.printTestPage('color')).success, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(posters)), [
+    { shopName: 'Test Print Shop', shopUrl: 'https://www.scanitprintit.in/s/test-print-shop', variant: 'bw' },
+    { shopName: 'Test Print Shop', shopUrl: 'https://www.scanitprintit.in/s/test-print-shop', variant: 'color' },
+  ]);
+  assert.deepEqual(modes, ['BW', 'COLOR']);
+  assert.equal(s.statuses.length, 0); assert.equal(s.agent.isPrinting(), false);
+  s.agent.stop();
+});
+
+test('an unpaired agent test print falls back to the plain check page', async () => {
+  const posters = [];
+  const s = setup({ posters });
+  assert.equal((await s.agent.printTestPage('color')).success, true);
+  assert.equal(posters.length, 0); assert.equal(s.prints, 1);
+  s.agent.stop();
+});
+
+test('signing in with a Shop ID stores the shop and starts onboarding; a rejected password stores nothing', async () => {
+  const bodies = [];
+  const rejected = setup({ saved: {}, loginRequest: body => { bodies.push(body); return { status: 401, data: { error: 'Invalid Shop ID or password.' } }; } });
+  const failed = await rejected.agent.signIn({ shopId: ' krishna-print ', password: 'wrong' });
+  assert.equal(failed.success, false); assert.match(failed.error, /Invalid Shop ID/);
+  assert.equal(rejected.data.token, undefined);
+  assert.equal((await rejected.agent.signIn({ shopId: '', password: '' })).success, false);
+  assert.equal(bodies.length, 1);
+  const { deviceId, deviceName, ...credentials } = JSON.parse(JSON.stringify(bodies[0]));
+  assert.deepEqual(credentials, { shopId: 'krishna-print', password: 'wrong' });
+  assert.match(deviceId, /^[a-f0-9-]{36}$/, 'each install sends its own device id');
+  assert.equal(typeof deviceName, 'string');
+  rejected.agent.stop();
+
+  const s = setup({ saved: {}, loginRequest: () => ({ status: 200, data: { success: true, token: 'login-token', shop: { id: 'shop-1', name: 'Krishna Print', slug: 'krishna-print' } } }) });
+  const result = await s.agent.signIn({ shopId: 'krishna-print', password: 'correct horse' });
+  assert.equal(result.success, true); assert.equal(result.shop.name, 'Krishna Print');
+  assert.equal(s.data.token, 'login-token'); assert.equal(s.data.shopSlug, 'krishna-print');
+  assert.equal(s.data.onboardingDone, false);
+  assert.equal(JSON.stringify(s.data).includes('correct horse'), false);
+  assert.equal((await s.agent.signIn({ shopId: 'x', password: 'y' })).success, false);
+  s.agent.stop();
+});
+
+test('a double-clicked sign-in sends one request, so the second cannot replace the first token', async () => {
+  let requests = 0;
+  const s = setup({ saved: {}, loginRequest: () => { requests++; return { status: 200, data: { success: true, token: 'login-token', shop: { id: 'shop-1', name: 'Krishna Print', slug: 'krishna-print' } } }; } });
+  const results = await Promise.all([1, 2, 3].map(() => s.agent.signIn({ shopId: 'krishna-print', password: 'correct horse' })));
+  assert.equal(requests, 1);
+  assert.deepEqual(results.map(result => result.success), [true, false, false]);
+  assert.equal(s.data.token, 'login-token');
+  s.agent.stop();
+});
+
+test('a new trial sends only the shop name and mobile, omits empty payout details and starts onboarding', async () => {
+  const requests = [];
+  const s = setup({ saved: {}, trialRequest: body => {
+    requests.push(body);
+    return { status: 200, data: { success: true, token: 't', shop: { id: 'trial-shop', name: 'Copy Centre', slug: 'copy-centre' }, trial: { endsAt: '2026-12-06T08:00:00Z', serverTime: 1, printLimit: 10, printsUsed: 0 } } };
+  } });
+  const result = await s.agent.startTrial({ shopName: 'Copy Centre', phone: '9000000012' });
+  assert.equal(result.success, true); assert.equal(result.trial.printLimit, 10);
+  assert.deepEqual(Object.keys(requests[0]).sort(), ['deviceId', 'deviceName', 'key', 'phone', 'shopName']);
+  assert.equal(s.data.onboardingDone, false);
+  s.agent.stop();
+});
+
+test('a new trial sends the chosen password and returns the Shop ID, but never stores the password', async () => {
+  const requests = [];
+  const s = setup({ saved: {}, trialRequest: body => {
+    requests.push(body);
+    return { status: 200, data: { success: true, token: 't', shop: { id: 'trial-shop', name: 'Copy Centre', slug: 'copy-centre' }, loginShopId: 'copy-centre-k7m2', trial: { endsAt: '2026-12-06T08:00:00Z', serverTime: 1 } } };
+  } });
+  const result = await s.agent.startTrial({ shopName: 'Copy Centre', phone: '9000000012', password: 'Copy Centre #9' });
+  assert.equal(result.loginShopId, 'copy-centre-k7m2');
+  assert.equal(requests[0].password, 'Copy Centre #9');
+  assert.equal(JSON.stringify(s.data).includes('Copy Centre #9'), false);
+  delete s.data.token;
+  await s.agent.startTrial({ resume: true, password: 'ignored' });
+  assert.equal(requests[1].password, undefined, 'resume never sends a password');
+  s.agent.stop();
+});
+
+test('only a test build starts each new trial with a fresh key; resume and release builds reuse it', async () => {
+  for (const testBuild of [false, true]) {
+    const keys = [];
+    const s = setup({ saved: {}, testBuild, trialRequest: body => {
+      keys.push(body.key);
+      return { status: 200, data: { success: true, token: 't', shop: { id: 'shop-' + keys.length, name: 'Copy Centre', slug: 'c' }, trial: { endsAt: '2026-12-06T08:00:00Z', serverTime: 1 } } };
+    } });
+    await s.agent.startTrial({ shopName: 'Copy Centre', phone: '9000000012' });
+    delete s.data.token;
+    await s.agent.startTrial({ shopName: 'Second Shop', phone: '9000000013' });
+    delete s.data.token;
+    await s.agent.startTrial({ resume: true });
+    assert.equal(s.agent.isTestBuild(), testBuild);
+    assert.equal(keys[0] === keys[1], !testBuild, 'new trial key');
+    assert.equal(keys[2], keys[1], 'resume uses the latest key');
+    s.agent.stop();
+  }
+});
+
+test('colour jobs and the colour test print use the colour printer, falling back to the main printer', async () => {
+  const devices = [];
+  const s = setup({ saved: { token: 'paired-token', selectedPrinter: 'Canon LBP2900', colorPrinter: 'Epson L3250' }, print: (_, settings, device) => { devices.push([settings.mode, device]); } });
+  s.job.settings.mode = 'COLOR';
+  await s.poll();
+  assert.equal((await s.agent.printTestPage('color')).success, true);
+  assert.equal((await s.agent.printTestPage('bw')).success, true);
+  delete s.data.colorPrinter;
+  assert.equal((await s.agent.printTestPage('color')).success, true);
+  assert.deepEqual(devices, [['COLOR', 'Epson L3250'], ['COLOR', 'Epson L3250'], ['BW', 'Canon LBP2900'], ['COLOR', 'Canon LBP2900']]);
+  s.agent.stop();
+});
+
 test('a local printer test blocks polling and shutdown waits for it to finish', async () => {
   let finish;
   const s = setup({ print: () => new Promise(resolve => { finish = resolve; }) });
@@ -391,5 +517,80 @@ test('trial activation retries with the same private key and shares only countdo
   assert.deepEqual(requests[1].payout, payout);
   assert.equal(result.payout, undefined);
   assert.equal(JSON.stringify(s.data).includes(payout.upiId), false);
+  s.agent.stop();
+});
+
+// ─── Several PCs on one Shop ID ─────────────────────────────────────────────
+const loginOk = () => ({ status: 200, data: { success: true, token: 'login-token', shop: { id: 'shop-1', name: 'Krishna Print', slug: 'krishna-print' } } });
+
+test('a PC keeps one device id for life, so signing in again reuses its slot; signing out frees it on the server', async () => {
+  const bodies = [];
+  const s = setup({ saved: {}, loginRequest: body => { bodies.push(body); return loginOk(); } });
+  assert.equal((await s.agent.signIn({ shopId: 'krishna-print', password: 'pw' })).success, true);
+  assert.equal((await s.agent.signOut()).success, true);
+  const signOutCall = s.apiCalls.find(call => call.route === '/api/agent/devices');
+  assert.equal(signOutCall.method, 'DELETE', 'signing out releases this PC\'s slot');
+  assert.equal(s.data.token, undefined);
+  assert.equal((await s.agent.signIn({ shopId: 'krishna-print', password: 'pw' })).success, true);
+  assert.equal(bodies[0].deviceId, bodies[1].deviceId);
+  assert.equal(s.data.deviceId, bodies[0].deviceId);
+  s.agent.stop();
+});
+
+test('when all three PCs are taken, sign-in lists them and can replace the one the owner picks', async () => {
+  const devices = [{ id: 'a1', name: 'Counter PC', online: true, printModes: ['BW'] }, { id: 'a2', name: 'Colour PC' }, { id: 'a3', name: 'Back office' }];
+  const bodies = [];
+  const s = setup({ saved: {}, loginRequest: body => {
+    bodies.push(body);
+    return body.replaceDeviceId ? loginOk() : { status: 409, data: { code: 'DEVICE_LIMIT', error: 'Already on 3 PCs.', devices } };
+  } });
+  const full = await s.agent.signIn({ shopId: 'krishna-print', password: 'pw' });
+  assert.equal(full.success, false);
+  assert.equal(full.deviceLimit, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(full.devices.map(device => device.id))), ['a1', 'a2', 'a3']);
+  assert.equal(s.data.token, undefined, 'nothing is stored until a PC is replaced');
+  const replaced = await s.agent.signIn({ shopId: 'krishna-print', password: 'pw', replaceDeviceId: 'a2' });
+  assert.equal(replaced.success, true);
+  assert.equal(bodies[1].replaceDeviceId, 'a2');
+  assert.equal(s.data.token, 'login-token');
+  s.agent.stop();
+});
+
+test('each poll tells the server which orders this PC prints, and the setting is saved', async () => {
+  const s = setup({ devicesRequest: () => ({ status: 200, data: { success: true, maxDevices: 3, devices: [{ id: 'a1', current: true, printModes: ['COLOR'] }] } }) });
+  await s.poll();
+  assert.equal(s.apiCalls.find(call => call.route === '/api/agent/jobs').query, 'modes=BW,COLOR', 'a new PC prints both by default');
+  const saved = await s.agent.setPrintModes(['COLOR']);
+  assert.equal(saved.success, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(s.data.printModes)), ['COLOR']);
+  const patch = s.apiCalls.find(call => call.method === 'PATCH');
+  assert.deepEqual(patch.body.printModes, ['COLOR']);
+  assert.equal((await s.agent.setPrintModes([])).success, false);
+  s.agent.stop();
+
+  const colourOnly = setup({ saved: { token: 'paired-token', printModes: ['COLOR'] } });
+  await colourOnly.poll();
+  assert.equal(colourOnly.apiCalls.find(call => call.route === '/api/agent/jobs').query, 'modes=COLOR');
+  colourOnly.agent.stop();
+});
+
+test('a result the server refuses because another PC owns the order is dropped, not retried forever', async () => {
+  const s = setup({
+    saved: { token: 'paired-token', pendingStatuses: { 'order-9': { status: 'NEEDS_ATTENTION', orderNumber: 'X9' } } },
+    statusRejected: status => status === 'NEEDS_ATTENTION',
+  });
+  await s.poll();
+  await s.poll();
+  assert.equal(s.data.pendingStatuses['order-9'], undefined);
+  assert.equal(s.statuses.filter(status => status === 'NEEDS_ATTENTION').length, 1, 'sent once, then dropped');
+  s.agent.stop();
+});
+
+test('a PC that loses the claim to another PC never prints and never flags the order', async () => {
+  const s = setup({ claimRejected: true });
+  await s.poll();
+  assert.equal(s.prints, 0);
+  assert.deepEqual(s.statuses, ['PRINTING']);
+  assert.equal(Object.keys(s.data.pendingStatuses || {}).length, 0);
   s.agent.stop();
 });

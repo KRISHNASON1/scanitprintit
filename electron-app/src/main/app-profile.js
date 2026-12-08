@@ -42,7 +42,7 @@ function importSupportPairing(store, profile) {
         const config = JSON.parse(fs.readFileSync(path.join(directory, 'config.json'), 'utf8'));
         if (typeof config.token !== 'string' || !config.token) continue;
         const pairing = {};
-        for (const key of ['token', 'shopId', 'shopName', 'shopSlug', 'selectedPrinter']) {
+        for (const key of ['token', 'shopId', 'shopName', 'shopSlug', 'selectedPrinter', 'colorPrinter']) {
           if (typeof config[key] === 'string' && config[key]) pairing[key] = config[key];
         }
         store.set(pairing);

@@ -58,8 +58,8 @@ function MiniStat({ label, value, sub }: { label: string; value: string; sub?: s
 // ─── Settings Panel ───────────────────────────────────────────────────────────
 
 function SettingsPanel({ shop }: { shop: any }) {
-  const bwTier = shop.pricingTiers?.find((t: any) => t.mode === 'BW');
-  const colorTier = shop.pricingTiers?.find((t: any) => t.mode === 'COLOR');
+  const bwTier = shop.pricingTiers?.find((t: any) => t.mode === 'BW' && t.minPages <= 1);
+  const colorTier = shop.pricingTiers?.find((t: any) => t.mode === 'COLOR' && t.minPages <= 1);
   const [bw, setBw] = useState(String(bwTier?.pricePerPage ?? 5));
   const [color, setColor] = useState(String(colorTier?.pricePerPage ?? 10));
   const [autoPrint, setAutoPrint] = useState(shop.autoPrintEnabled);
@@ -224,7 +224,7 @@ export default function AdminShopUI({ shop, userRole }: { shop: any; userRole?: 
           <MiniStat label="Today Orders" value={String(todayOrders.length)} sub={fmtCurrency(todayRevenue)} />
           <MiniStat label="Total Orders" value={String(paidOrders.length)} sub={fmtCurrency(totalRevenue)} />
           <MiniStat label="Agent" value={agentOnline ? 'Online' : 'Offline'} sub={agentOnline ? `Printer: ${shop.agents[0]?.selectedPrinter || 'Default'}` : 'Check agent app'} />
-          <MiniStat label="Pricing" value={`₹${shop.pricingTiers?.find((t:any)=>t.mode==='BW')?.pricePerPage ?? 5}`} sub={`Color ₹${shop.pricingTiers?.find((t:any)=>t.mode==='COLOR')?.pricePerPage ?? 10}/pg`} />
+          <MiniStat label="Pricing" value={`₹${shop.pricingTiers?.find((t:any)=>t.mode==='BW'&&t.minPages<=1)?.pricePerPage ?? 5}`} sub={`Color ₹${shop.pricingTiers?.find((t:any)=>t.mode==='COLOR'&&t.minPages<=1)?.pricePerPage ?? 10}/pg`} />
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 18, alignItems: 'start' }}>

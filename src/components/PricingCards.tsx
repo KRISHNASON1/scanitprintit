@@ -45,10 +45,10 @@ export default function PricingCards() {
         <p className={styles.selectedPlan}>{selectedPlan.name} plan · {selectedPlan.price} {selectedPlan.period}</p>
         <ol className={styles.planGuide}>
           <li>Install ScanItPrintIt from the Microsoft Store on your shop’s Windows PC.</li>
-          <li>Open the app and choose <strong>Start a free 3-day trial</strong>. Enter your shop name, mobile number, and a UPI ID or bank account for future payouts.</li>
+          <li>Open the app and choose <strong>Start free trial</strong>. Enter your shop name and mobile number. A UPI ID or bank account for future payouts is optional. The trial runs for 24 hours with unlimited prints.</li>
           <li>Select your printer, scan your shop QR, and upload a file to print for free.</li>
         </ol>
-        <p className={styles.planHelp}>Already have a shop? Enter your pairing code in the app.</p>
+        <p className={styles.planHelp}>Already have a shop? Sign in in the app with your Shop ID and password, or use a pairing code.</p>
         <div className={styles.planDialogActions}>
           <a className={styles.button} href={DOWNLOAD_URL}>Get it from Microsoft Store <span aria-hidden="true">↗</span></a>
           <a className={styles.textLink} target="_blank" rel="noreferrer" href={`${SUPPORT_WHATSAPP_URL}?text=${encodeURIComponent(`Hi, I am interested in the ${selectedPlan.name} plan (${selectedPlan.price}, ${selectedPlan.period}) for ScanItPrintIt. Please help me activate this plan for my shop.`)}`}>

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
 import { DAY_MS, indiaDay, indiaMidnight } from '@/lib/shop-finance';
-import { trialAccessSelect } from '@/lib/shop-trial';
+import { trialAccessSelect, trialPrintLimit, trialPrintsUsed } from '@/lib/shop-trial';
 
 // ─── Auth helper (same as agent jobs route) ───────────────────────────────────
 async function getAgentAndShop(req: NextRequest) {
@@ -12,7 +12,7 @@ async function getAgentAndShop(req: NextRequest) {
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   return prisma.agent.findFirst({
     where: { tokenHash },
-    include: { shop: { include: { pricingTiers: true, trial: { select: trialAccessSelect } } } },
+    include: { shop: { include: { pricingTiers: { orderBy: { minPages: 'asc' } }, trial: { select: trialAccessSelect } } } },
   });
 }
 
@@ -32,7 +32,8 @@ export async function GET(req: NextRequest) {
       data: { lastSeenAt: now, status: 'ONLINE' },
     });
 
-    const [todayOrders, printedPages, queue] = await Promise.all([
+    const { trial } = agent.shop;
+    const [todayOrders, printedPages, queue, printsUsed] = await Promise.all([
       prisma.order.findMany({
         where: { shopId, createdAt: day, status: { notIn: ['DRAFT', 'AWAITING_PAYMENT', 'EXPIRED'] } },
         include: { files: { select: { originalName: true } } },
@@ -47,6 +48,7 @@ export async function GET(req: NextRequest) {
         include: { files: { select: { originalName: true, cloudinaryUrl: true } } },
         orderBy: { createdAt: 'asc' },
       }),
+      trial ? trialPrintsUsed(shopId, prisma) : 0,
     ]);
 
     // Revenue excludes cancelled orders
@@ -65,7 +67,12 @@ export async function GET(req: NextRequest) {
       },
       queue,
       agent: { status: 'ONLINE', lastSeenAt: now },
-      trial: agent.shop.trial ? { ...agent.shop.trial, serverTime: +now } : null,
+      // printLimit is null for trials started under the earlier unlimited offer.
+      trial: trial ? { ...trial, serverTime: +now, printLimit: trialPrintLimit(trial), printsUsed } : null,
+      // The paid plan once the trial has ended in a purchase (or for shops that never had a trial).
+      plan: agent.shop.billingPlan && (!trial || trial.convertedAt)
+        ? { plan: agent.shop.billingPlan, nextDueAt: agent.shop.billingDueAt }
+        : null,
       settings: {
         autoPrintEnabled:  agent.shop.autoPrintEnabled,
         simulationEnabled: agent.shop.simulationEnabled,

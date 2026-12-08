@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { ArrowLeft, Save, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export default function ShopSettingsUI({ shop }: { shop: any }) {
-  const bwTier  = shop.pricingTiers?.find((t: any) => t.mode === 'BW')    || { pricePerPage: 5.0 };
-  const colorTier = shop.pricingTiers?.find((t: any) => t.mode === 'COLOR') || { pricePerPage: 10.0 };
+  const bwTier  = shop.pricingTiers?.find((t: any) => t.mode === 'BW' && t.minPages <= 1)    || { pricePerPage: 5.0 };
+  const colorTier = shop.pricingTiers?.find((t: any) => t.mode === 'COLOR' && t.minPages <= 1) || { pricePerPage: 10.0 };
 
   const [autoPrint, setAutoPrint]   = useState(shop.autoPrintEnabled);
   const [simulation, setSimulation] = useState(shop.simulationEnabled || false);

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, dialog, nativeTheme } = require('electron');
 const path = require('path');
 const Store = require('electron-store');
 const agent = require('./agent');
@@ -93,6 +93,8 @@ function bootstrap() {
   });
 
   const store = new Store();
+  // The Windows title bar follows the agent's theme (light unless the owner picks dark).
+  if (nativeTheme) nativeTheme.themeSource = store.get('darkTheme', false) ? 'dark' : 'light';
   const pairingImported = importSupportPairing(store, profile);
 
   let mainWindow = null;
@@ -163,7 +165,8 @@ function bootstrap() {
       minWidth: 900,
       minHeight: 600,
       title: diagnosticsOnly ? `ScanItPrintIt Support v${app.getVersion()}` : 'ScanItPrintIt Agent',
-      backgroundColor: '#0f0f10',
+      // Matches the renderer's page colour so the window doesn't flash the other theme.
+      backgroundColor: store.get('darkTheme', false) ? '#1a1915' : '#f7f7f5',
       show: false, // Show after ready-to-show
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),

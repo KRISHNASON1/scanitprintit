@@ -4,6 +4,7 @@ import { agentTokenHash } from '@/lib/agent-auth';
 import { printDownloadUrl } from '@/lib/print-download';
 import { signPrintBlobGet, storedPrintBlobPath } from '@/lib/print-blob';
 import { signPrintR2Get, storedPrintR2Path } from '@/lib/print-r2';
+import { orderPrintMode, parsePrintModes } from '@/lib/shop-devices';
 
 async function signedDocument(source: string | null, expiresAt: Date, status: string) {
   if (!source || status === 'EXPIRED' || expiresAt.getTime() <= Date.now()) return null;
@@ -39,19 +40,27 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Only queued jobs belonging to this paired shop may be downloaded.
-    const jobs = await prisma.order.findMany({
-      where: {
-        shopId: agent.shopId,
-        status: 'PAID_QUEUED', 
-        refunds: { none: {} },
-      },
-      include: {
-        files: true,
-      },
-      take: 1, // Process one job at a time
-      orderBy: { createdAt: 'asc' }
+    // A PC can be set to print only black & white or only colour orders. The app sends its
+    // choice with each poll; apps without the setting keep the saved choice (both by default).
+    const requestedModes = parsePrintModes(new URL(req.url).searchParams.get('modes'));
+    const printModes = requestedModes ?? agent.printModes;
+    if (requestedModes && requestedModes.join() !== agent.printModes.join()) {
+      await prisma.agent.update({ where: { id: agent.id }, data: { printModes: requestedModes } });
+    }
+
+    // Only queued jobs belonging to this paired shop may be downloaded. Hand out the oldest one
+    // this PC prints; claiming it (PAID_QUEUED → PRINTING) is what stops another PC printing it.
+    const queued = await prisma.order.findMany({
+      where: { shopId: agent.shopId, status: 'PAID_QUEUED', refunds: { none: {} } },
+      select: { id: true, settings: true },
+      take: 25,
+      orderBy: { createdAt: 'asc' },
     });
+    const nextId = queued.find(order => printModes.includes(orderPrintMode(order.settings)))?.id;
+    const jobs = nextId ? await prisma.order.findMany({
+      where: { id: nextId, shopId: agent.shopId, status: 'PAID_QUEUED' },
+      include: { files: true },
+    }) : [];
 
     const jobsWithSimulationFlag = await Promise.all(jobs.map(async job => ({
       ...job,

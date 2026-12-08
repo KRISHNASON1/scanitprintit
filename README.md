@@ -74,8 +74,16 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f scripts/sql/admin-finance.sql
 
 ## Self-service shop trials
 
-Use **Start a free 3-day trial** in the Windows Agent. Enter a shop name, an Indian mobile number and either a UPI ID or bank account for future payouts. The trial runs for 72 hours. Select a printer, scan the shop QR, upload files and tap **Print for free**. Trial jobs go straight to the shop at ₹0. No payment gateway or payment confirmation is required.
+Start a free trial from the Windows Agent. Enter a shop name, an Indian mobile number and, optionally, a UPI ID or bank account for future payouts. The trial runs for 24 hours and includes 10 free printed pages (copies count as pages). Select a printer, scan the shop QR, upload files and tap **Print for free**. Trial jobs go straight to the shop at ₹0. No payment gateway or payment confirmation is required. Trials started before `TRIAL_PRINT_CAP_FROM` in `src/lib/shop-trial.ts` keep their original length and have no page limit.
+
+Existing shop owners can sign in to the Windows Agent with their Shop ID (owner username) and password instead of a pairing code. Each network gets 10 sign-in attempts per Shop ID in a 15-minute window; a successful sign-in resets the count.
 
 At expiry, new orders pause. The agent can finish existing print jobs and the shop keeps its QR and order history. To activate paid access, assign a plan and record its first payment in **Admin → Subscriptions → Manage plan**. This page also shows the shop’s contact number and can generate a pairing code for a replacement PC.
 
-Apply `scripts/sql/shop-trials.sql` and `scripts/sql/trial-payout-details.sql` to an existing database before deploying. Configure `TRIAL_PAYOUT_KEY` as described in [the deployment guide](infra/MIGRATION.md).
+Apply `scripts/sql/shop-trials.sql`, `scripts/sql/trial-payout-details.sql` and `scripts/sql/trial-contact.sql` to an existing database before deploying.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f scripts/sql/trial-contact.sql
+```
+
+Configure `TRIAL_PAYOUT_KEY` as described in [the deployment guide](infra/MIGRATION.md).

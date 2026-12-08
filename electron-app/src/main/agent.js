@@ -18,9 +18,38 @@ const { recordDiagnostic, getDiagnostics } = require('./diagnostics');
 const API_BASE = process.env.SCANITPRINTIT_API || 'https://www.scanitprintit.in/api';
 const CHECK_INTERVAL_MS = 30_000;
 const VERSION  = require('../../package.json').version;
+// Test installers are built with -c.extraMetadata.testBuild=true; release builds never set it.
+// Running from source (`electron .`) counts as a test build too, so the trial flow can be repeated.
+const TEST_BUILD = require('../../package.json').testBuild === true || process.defaultApp === true || process.env.SCANITPRINTIT_TEST_TRIALS === '1';
+
+// Shops can set a separate colour printer. Black & white (and anything without
+// a colour printer configured) uses the main printer, `selectedPrinter`.
+function printerFor(mode) {
+  const colorPrinter = store?.get('colorPrinter');
+  return mode === 'COLOR' && colorPrinter ? colorPrinter : store?.get('selectedPrinter');
+}
+
+// Up to three PCs can share one Shop ID. Each install keeps a random id for life (it survives
+// signing out), so signing in again on this PC reuses its slot instead of taking another.
+function device() {
+  let deviceId = store?.get('deviceId');
+  if (typeof deviceId !== 'string' || !/^[a-f0-9-]{16,64}$/.test(deviceId)) {
+    deviceId = crypto.randomUUID();
+    store?.set('deviceId', deviceId);
+  }
+  return { deviceId, deviceName: os.hostname().slice(0, 60) };
+}
+
+// Which orders this PC picks up: 'BW', 'COLOR', or both (the default).
+function printModes() {
+  const saved = store?.get('printModes');
+  const modes = ['BW', 'COLOR'].filter(mode => Array.isArray(saved) && saved.includes(mode));
+  return modes.length ? modes : ['BW', 'COLOR'];
+}
 
 let store    = null;
 let emit     = null;
+let signInPending = false;
 let pollTimer = null;
 let queuedPoll = null;
 let checkingConnectivity = false;
@@ -33,7 +62,7 @@ let rendererReadiness = { status: 'checking', error: null };
 
 function rejectPairing() {
   store?.delete('token');
-  emit?.('agent:event', { type: 'unpaired', message: 'Device pairing was rejected. Generate a new pairing code in your shop dashboard.' });
+  emit?.('agent:event', { type: 'unpaired', message: 'This PC was signed out of the shop, possibly from another PC. Log in again to keep receiving orders.' });
 }
 
 function clearShopState() {
@@ -87,6 +116,19 @@ function apiFetch(endpoint, method = 'GET', body = null) {
   });
 }
 
+async function devicesRequest(endpoint, method, body = null) {
+  if (!store?.get('token')) return { success: false, error: 'Log in to your shop first.' };
+  try {
+    const res = await apiFetch(endpoint, method, body);
+    const data = res.json();
+    if (res.status === 401) { rejectPairing(); return { success: false, error: 'This PC is no longer signed in.' }; }
+    if (res.status !== 200 || !data.success) return { success: false, error: data.error || 'Could not reach ScanItPrintIt. Try again.' };
+    return { success: true, devices: data.devices || [], maxDevices: data.maxDevices || 3 };
+  } catch {
+    return { success: false, error: 'Could not reach ScanItPrintIt. Check your connection and try again.' };
+  }
+}
+
 async function updateJobStatus(orderId, status) {
   const res = await apiFetch(`/agent/jobs/${orderId}/status`, 'POST', { status });
   const data = res.json();
@@ -107,6 +149,13 @@ async function syncPendingStatuses() {
       delete pending[orderId];
       store?.set('pendingStatuses', pending);
     } catch (error) {
+      if (error.statusCode === 404 || error.statusCode === 409) {
+        // Final answer: the order moved on, or another PC of this shop owns it. Retrying cannot help.
+        recordDiagnostic({ level: 'warn', stage: 'status-sync', code: 'STATUS_SYNC_REJECTED', orderId, message: error.message, data: { status: update.status, httpStatus: error.statusCode } });
+        delete pending[orderId];
+        store?.set('pendingStatuses', pending);
+        continue;
+      }
       emit('agent:event', { type: 'warn', message: `Order ${update.orderNumber}: status sync pending. ${error.message}` });
       if (update.lastError !== error.message) {
         recordDiagnostic({ level: 'warn', stage: 'status-sync', code: 'STATUS_SYNC_PENDING', orderId, message: error.message, data: { status: update.status, httpStatus: error.statusCode } });
@@ -235,7 +284,7 @@ async function processJob(job) {
     data: { ...data, elapsedMs: Date.now() - startedAt },
   });
   try {
-    diagnostic('ATTEMPT_STARTED', 'Starting print attempt', { fileCount: job.files?.length || 0, settings: job.settings, selectedPrinter: store?.get('selectedPrinter') });
+    diagnostic('ATTEMPT_STARTED', 'Starting print attempt', { fileCount: job.files?.length || 0, settings: job.settings, selectedPrinter: printerFor(job.settings?.mode) });
     // A 409 (already claimed) or rejected token must never result in a print.
     await updateJobStatus(job.id, 'PRINTING');
     claimed = true;
@@ -280,7 +329,7 @@ async function processJob(job) {
           fs.writeFileSync(path.join(simDir, `sip_${job.orderNumber}_${safeName}_manifest.json`), JSON.stringify(manifest, null, 2));
         } else {
           if (os.platform() !== 'win32') throw new Error('Physical printing requires Windows. Enable simulation on a test shop for development.');
-          await printDocument(tempPath, job.settings, store?.get('selectedPrinter'), (message, detail = {}) => {
+          await printDocument(tempPath, job.settings, printerFor(job.settings?.mode), (message, detail = {}) => {
             stage = detail.stage || 'document-print';
             diagnostic(detail.code || 'PRINT_PROGRESS', message, detail, detail.level || 'info');
             if (['PRINT_SUBMIT', 'PRINT_ACCEPTED'].includes(detail.code)) {
@@ -332,7 +381,7 @@ async function poll() {
     // Recovery acknowledgements must continue even when the print engine is
     // unavailable. Only new customer work waits for the renderer self-test.
     if (rendererReadiness.status !== 'ready') return checkConnectivity();
-    const res  = await apiFetch('/agent/jobs');
+    const res  = await apiFetch(`/agent/jobs?modes=${printModes().join(',')}`);
     const data = res.json();
 
     if (res.status === 401) {
@@ -409,17 +458,44 @@ module.exports = {
     return isPrinting;
   },
   isDiagnosticsOnly() { return diagnosticsOnly; },
+  isTestBuild() { return TEST_BUILD; },
 
-  signOut() {
+  async signOut() {
     if (isPrinting || isPolling) {
       return { success: false, error: 'Wait for the current print or queue check to finish, then try again.' };
     }
     if (Object.keys(store?.get('pendingStatuses', {}) || {}).length) {
       return { success: false, error: 'An order result is still syncing. Reconnect and let it finish before signing out.' };
     }
+    // Free this PC's slot on the server so another PC can sign in. Offline, the slot stays taken
+    // until the owner signs this PC out from another PC (or replaces it at the next sign-in).
+    if (store?.get('token')) await apiFetch('/agent/devices', 'DELETE').catch(() => null);
     store?.delete('token');
     clearShopState();
     return { success: true };
+  },
+
+  // ── PCs signed in with this Shop ID ──────────────────────────────────────
+  async listDevices() {
+    return devicesRequest('/agent/devices', 'GET');
+  },
+
+  async setPrintModes(modes) {
+    const chosen = ['BW', 'COLOR'].filter(mode => Array.isArray(modes) && modes.includes(mode));
+    if (!chosen.length) return { success: false, error: 'Choose black & white, colour, or both.' };
+    const result = await devicesRequest('/agent/devices', 'PATCH', { printModes: chosen, ...device() });
+    // Saved locally too: each poll tells the server what this PC prints.
+    if (result.success) { store?.set('printModes', chosen); scheduleQueueCheck(); }
+    return result;
+  },
+
+  async removeDevice(id) {
+    if (typeof id !== 'string' || !id) return { success: false, error: 'Choose a PC.' };
+    return devicesRequest(`/agent/devices?id=${encodeURIComponent(id)}`, 'DELETE');
+  },
+
+  getPrintModes() {
+    return printModes();
   },
 
   getRendererReadiness() {
@@ -443,11 +519,12 @@ module.exports = {
 
   async pair(code) {
     try {
-      const res  = await apiFetch('/agent/pair', 'POST', { code: code.trim() });
+      const res  = await apiFetch('/agent/pair', 'POST', { code: code.trim(), ...device() });
       const data = res.json();
       if (data.success) {
         clearShopState();
         store?.set('token', data.token);
+        store?.set('onboardingDone', false);
         scheduleQueueCheck();
         return { success: true };
       }
@@ -457,20 +534,66 @@ module.exports = {
     }
   },
 
+  // Sign in with the shop owner's Shop ID (owner username) and password.
+  async signIn(details) {
+    if (store?.get('token')) return { success: false, error: 'This app is already connected to a shop.' };
+    // A second sign-in would replace the first one's token on the server, so allow one at a time.
+    if (signInPending) return { success: false, error: 'Signing in… please wait.' };
+    signInPending = true;
+    try {
+      return await this.signInOnce(details);
+    } finally {
+      signInPending = false;
+    }
+  },
+
+  async signInOnce(details) {
+    const shopId = typeof details?.shopId === 'string' ? details.shopId.trim().slice(0, 100) : '';
+    const password = typeof details?.password === 'string' ? details.password.slice(0, 200) : '';
+    if (!shopId || !password) return { success: false, error: 'Enter your Shop ID and password.' };
+    try {
+      const replaceDeviceId = typeof details?.replaceDeviceId === 'string' ? details.replaceDeviceId : undefined;
+      const res = await apiFetch('/agent/login', 'POST', { shopId, password, ...device(), ...(replaceDeviceId ? { replaceDeviceId } : {}) });
+      const data = res.json();
+      // Every slot is taken: the owner picks a PC to sign out (or cancels).
+      if (res.status === 409 && data.code === 'DEVICE_LIMIT' && Array.isArray(data.devices)) {
+        return { success: false, deviceLimit: true, devices: data.devices, error: data.error };
+      }
+      if (res.status !== 200 || !data.success || typeof data.token !== 'string' || !data.shop?.id) {
+        return { success: false, error: data.error || 'Invalid Shop ID or password.' };
+      }
+      clearShopState();
+      store.set('token', data.token);
+      store.set('shopId', data.shop.id);
+      store.set('shopName', data.shop.name);
+      store.set('shopSlug', data.shop.slug);
+      store.set('onboardingDone', false);
+      scheduleQueueCheck();
+      return { success: true, shop: { name: data.shop.name } };
+    } catch {
+      return { success: false, error: 'Could not reach ScanItPrintIt. Check your connection and try again.' };
+    }
+  },
+
   async startTrial(details) {
     if (diagnosticsOnly) return { success: false, error: 'Open the installed shop app to start a trial.' };
     if (!store || store.get('token')) return { success: false, error: 'This app is already paired.' };
     const resume = details?.resume === true;
-    const originalKey = store.get('trialActivationKey');
+    // A test build starts every new trial fresh, so the trial flow can be tried again on one PC.
+    const originalKey = TEST_BUILD && !resume ? null : store.get('trialActivationKey');
     if (resume && !originalKey) return { success: false, error: 'Enter your shop details to start a trial.' };
     try {
       const key = originalKey || crypto.randomBytes(32).toString('hex');
       if (!originalKey) store.set('trialActivationKey', key);
-      const payload = resume ? { key, resume } : {
+      const payload = resume ? { key, resume, ...device() } : {
         key,
+        ...device(),
         shopName: typeof details?.shopName === 'string' ? details.shopName.trim().slice(0, 100) : '',
         phone: typeof details?.phone === 'string' ? details.phone.trim().slice(0, 28) : '',
-        payout: details?.payout,
+        // Payout details are optional during the trial.
+        ...(details?.payout ? { payout: details.payout } : {}),
+        // The owner's password for the Shop ID the server creates. Sent as typed, never stored here.
+        ...(typeof details?.password === 'string' && details.password ? { password: details.password.slice(0, 200) } : {}),
       };
       const res = await apiFetch('/agent/trial', 'POST', payload);
       const data = res.json();
@@ -483,11 +606,39 @@ module.exports = {
       store.set('shopId', data.shop.id);
       store.set('shopName', data.shop.name);
       store.set('shopSlug', data.shop.slug);
+      if (!resume) store.set('onboardingDone', false);
       scheduleQueueCheck();
-      return { success: true, trial: data.trial };
+      const loginShopId = typeof data.loginShopId === 'string' ? data.loginShopId : null;
+      return { success: true, trial: data.trial, shop: { name: data.shop.name }, loginShopId };
     } catch {
       return { success: false, error: 'Could not reach the trial service. Check your connection and try again.' };
     }
+  },
+
+  /** The website this app talks to, e.g. https://www.scanitprintit.in */
+  webBase() {
+    return API_BASE.replace(/\/api\/?$/, '');
+  },
+
+  // Plans bought in the app. The server sets the price and confirms the payment with Cashfree.
+  async startPlanCheckout(plan) {
+    if (!store?.get('token')) return { success: false, error: 'Log in to your shop first.' };
+    if (!['MONTHLY', 'ANNUAL', 'LIFETIME'].includes(plan)) return { success: false, error: 'Choose a plan.' };
+    try {
+      const res = await apiFetch('/agent/plan', 'POST', { plan });
+      const data = res.json();
+      if (res.status !== 200 || typeof data.orderId !== 'string') return { success: false, error: data.error || 'Could not open the payment page. Please try again.' };
+      return { success: true, ...data };
+    } catch {
+      return { success: false, error: 'Could not reach ScanItPrintIt. Check your connection and try again.' };
+    }
+  },
+
+  async planPaymentStatus(orderId) {
+    const res = await apiFetch(`/agent/plan?order=${encodeURIComponent(orderId)}`);
+    const data = res.json();
+    if (res.status !== 200) throw new Error(data.error || `Status check failed (HTTP ${res.status}).`);
+    return data;
   },
 
   async getDashboard() {
@@ -561,7 +712,10 @@ module.exports = {
     return response.status === 200 && data.success ? { success: true } : { success: false, error: data.error || 'Could not cancel the order.' };
   },
 
-  async printTestPage() {
+  // Test print: the shop's A4 QR poster (B&W or colour). An unpaired agent
+  // (support mode) has no shop link yet, so it falls back to the plain check page.
+  async printTestPage(variant = 'bw') {
+    variant = variant === 'color' ? 'color' : 'bw';
     if (isPrinting || isPolling) return { success: false, error: 'The agent is busy. Wait for the current job check or print to finish.' };
     if (rendererReadiness.status === 'checking') return { success: false, error: 'The print engine check is still running. Wait for its result before printing a test page.' };
     if (os.platform() !== 'win32') return { success: false, error: 'The printer test requires Windows.' };
@@ -574,10 +728,21 @@ module.exports = {
     });
     const task = (async () => {
       try {
-        diagnostic('Operator requested a one-page printer test', { code: 'TEST_PAGE_STARTED' });
-        const { fixturePdf } = require('./renderer-self-test');
-        fs.writeFileSync(temp, fixturePdf());
-        await printDocument(temp, { copies: 1, mode: 'BW', sides: 'SINGLE' }, store?.get('selectedPrinter'), diagnostic);
+        const shopSlug = store?.get('shopSlug');
+        diagnostic('Operator requested a one-page printer test', { code: 'TEST_PAGE_STARTED', variant, poster: !!shopSlug });
+        if (shopSlug) {
+          const { renderPosterPdf } = require('./poster');
+          fs.writeFileSync(temp, await renderPosterPdf({
+            shopName: store?.get('shopName') || 'Your Shop',
+            shopUrl: `https://www.scanitprintit.in/s/${encodeURIComponent(shopSlug)}`,
+            variant,
+          }));
+        } else {
+          const { fixturePdf } = require('./renderer-self-test');
+          fs.writeFileSync(temp, fixturePdf());
+        }
+        const mode = variant === 'color' ? 'COLOR' : 'BW';
+        await printDocument(temp, { copies: 1, mode, sides: 'SINGLE' }, printerFor(mode), diagnostic);
         diagnostic('Windows accepted the test page. Check the printer for physical output.', { code: 'TEST_PAGE_ACCEPTED' });
         return { success: true };
       } catch (error) {

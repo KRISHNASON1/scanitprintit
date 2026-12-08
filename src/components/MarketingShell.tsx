@@ -2,6 +2,7 @@ import DocumentLink from './DocumentLink';
 import type { ReactNode } from 'react';
 import { DM_Sans, Instrument_Serif } from 'next/font/google';
 import MarketingNav from './MarketingNav';
+import WhatsAppFloat from './WhatsAppFloat';
 import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_WHATSAPP_URL } from '@/lib/marketing';
 import styles from './marketing.module.css';
 
@@ -22,5 +23,6 @@ export default function MarketingShell({ children, currentPath }: { children: Re
       </div>
       <div className={styles.footerBottom}><span>© {new Date().getFullYear()} Enclope Enterprises</span><span>Your printer. Your prices. A clearer queue.</span></div>
     </footer>
+    <WhatsAppFloat />
   </div>;
 }
