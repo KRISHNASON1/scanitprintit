@@ -42,8 +42,6 @@ contextBridge.exposeInMainWorld('api', {
   getPrinters: () => ipcRenderer.invoke('settings:getPrinters'),
   getPrinterHealth: (printerName) => ipcRenderer.invoke('settings:printerHealth', printerName),
   openPrinterSettings: (printerName) => ipcRenderer.invoke('settings:openPrinterSettings', printerName),
-  getQrCode: () => ipcRenderer.invoke('settings:getQrCode'),
-  downloadQrCode: () => ipcRenderer.invoke('settings:downloadQrCode'),
   getShopQr: () => ipcRenderer.invoke('settings:getShopQr'),
   savePosterPdf: (variant) => ipcRenderer.invoke('settings:savePosterPdf', variant),
   exportHistoryCsv: (filters) => ipcRenderer.invoke('history:exportCsv', filters),

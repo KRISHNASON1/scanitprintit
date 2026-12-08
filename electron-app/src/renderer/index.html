@@ -286,9 +286,11 @@
     .tile .settings-row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
     .tile .settings-actions { margin-top: 0; flex: none; }
     .tile-shop .shop-name { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; margin-bottom: 4px; overflow-wrap: anywhere; }
-    .tile-shop .qr-stage { flex: 1; display: grid; place-items: center; margin-top: 14px; padding: 16px; border-radius: 12px; background: var(--bg-muted); min-height: 200px; }
-    .tile-shop .tile-foot { flex-direction: column; align-items: stretch; }
-    .tile-shop .tile-foot .btn { justify-content: center; }
+    .tile-shop .qr-stage { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 12px; margin-top: 14px; padding: 14px 12px; border-radius: 12px; background: var(--bg-muted); }
+    .set-poster { margin: 0; display: grid; justify-items: center; gap: 8px; min-width: 0; }
+    .set-poster .poster-preview { width: 100%; max-width: 206px; }
+    .set-poster figcaption { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+    .set-poster .btn { width: 100%; max-width: 206px; justify-content: center; }
     .tile-plan { background: linear-gradient(140deg, var(--accent-light), var(--bg-card) 70%); border-color: var(--accent-ring); }
     .tile-plan .tile-chip { background: var(--accent); color: var(--on-accent); }
     .tile-plan .settings-desc { margin-top: 4px; }
@@ -296,7 +298,7 @@
     .price-cell { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); min-width: 0; }
     .price-input { display: flex; align-items: center; gap: 4px; }
     .price-input span { font-size: 20px; font-weight: 700; color: var(--text-muted); }
-    .price-input input[type=number] { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 40px; padding: 4px 8px; }
+    .price-input input { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 40px; padding: 4px 8px; }
     .bulk-table { display: grid; gap: 8px; margin-top: 14px; }
     .bulk-rows { display: grid; gap: 8px; }
     .bulk-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) 30px; gap: 10px; align-items: center; }
@@ -304,8 +306,8 @@
     .bulk-field { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); }
     .bulk-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
     .bulk-field span { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-    .bulk-field input[type=number] { border: 0; box-shadow: none; background: transparent; padding: 6px 0; min-width: 0; flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .bulk-field input[type=number]:focus { box-shadow: none; }
+    .bulk-field input { border: 0; box-shadow: none; background: transparent; padding: 6px 0; min-width: 0; flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .bulk-field input:focus { box-shadow: none; }
     .bulk-field.invalid { border-color: var(--danger); }
     .bulk-empty { margin-top: 14px; padding: 14px; border: 1px dashed var(--border-strong); border-radius: 10px; font-size: 12.5px; color: var(--text-secondary); text-align: center; }
     .bulk-error { color: var(--danger); font-weight: 500; }
@@ -532,8 +534,6 @@
     .section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
     .section-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
     .section-meta { font-size: 12px; color: var(--text-muted); }
-    .qr-preview { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: inline-block; background: #fff; }
-    .qr-preview img { display: block; width: 224px; max-width: 100%; height: auto; }
     #startup-toggle[hidden], #startup-settings[hidden], #btn-check-update[hidden], #store-updates-description[hidden] { display: none; }
     .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
     .filters input, .filters select { width: auto; }
@@ -994,11 +994,22 @@
               <div class="card-title">Shop</div>
             </div>
             <div class="shop-name" id="set-shop-name">—</div>
-            <div class="settings-desc">Scan to print poster. Put this at your counter so customers can send files from their phone.</div>
-            <div class="qr-stage"><div id="qr-preview-wrap"></div></div>
+            <div class="settings-desc">Scan to print posters for your counter. Customers scan the QR code to send files from their phone.</div>
+            <!-- Same preview as the onboarding Ready step; mirrors the printed poster (src/main/poster.js). -->
+            <div class="qr-stage">
+              <figure class="set-poster">
+                <div class="poster-preview bw" id="set-poster-bw"><img class="poster-tpl" src="../../resources/qr-poster-template.webp" alt="Black and white poster"><div class="poster-name"></div><div class="poster-qr"><img alt=""></div></div>
+                <figcaption>Black &amp; white</figcaption>
+                <button type="button" class="btn btn-sm" id="set-dl-bw" onclick="downloadSettingsPoster('bw')"><svg class="icon"><use href="#i-download"/></svg>PDF</button>
+              </figure>
+              <figure class="set-poster">
+                <div class="poster-preview color" id="set-poster-color"><img class="poster-tpl" src="../../resources/qr-poster-template-color.webp" alt="Colour poster"><div class="poster-name"></div><div class="poster-qr"><img alt=""></div></div>
+                <figcaption>Colour</figcaption>
+                <button type="button" class="btn btn-sm" id="set-dl-color" onclick="downloadSettingsPoster('color')"><svg class="icon"><use href="#i-download"/></svg>PDF</button>
+              </figure>
+            </div>
             <div class="tile-foot">
-              <button id="qr-download" class="btn" onclick="downloadQr()"><svg class="icon"><use href="#i-download"/></svg>Download poster (PNG)</button>
-              <span id="qr-status" class="settings-desc" role="status"></span>
+              <span id="qr-status" class="settings-desc" role="status">Download a PDF to print it at A4 size.</span>
             </div>
           </section>
 
@@ -1025,12 +1036,12 @@
             <div class="price-grid">
               <div class="price-cell">
                 <div class="settings-label">Black &amp; white</div>
-                <div class="price-input"><span>₹</span><input type="number" id="price-bw" step="0.5" min="0" oninput="updateBulkUi()" aria-label="Black and white price per page" /></div>
+                <div class="price-input"><span>₹</span><input type="text" inputmode="decimal" autocomplete="off" id="price-bw" oninput="updateBulkUi()" onchange="tidyMoneyInput(this)" aria-label="Black and white price per page" /></div>
                 <div class="settings-desc" id="bw-current-price"></div>
               </div>
               <div class="price-cell">
                 <div class="settings-label">Colour</div>
-                <div class="price-input"><span>₹</span><input type="number" id="price-color" step="0.5" min="0" oninput="updateBulkUi()" aria-label="Colour price per page" /></div>
+                <div class="price-input"><span>₹</span><input type="text" inputmode="decimal" autocomplete="off" id="price-color" oninput="updateBulkUi()" onchange="tidyMoneyInput(this)" aria-label="Colour price per page" /></div>
                 <div class="settings-desc" id="color-current-price"></div>
               </div>
             </div>
@@ -2542,10 +2553,12 @@ function bulkField(cls, value, prefix, suffix, label) {
   wrap.className = 'bulk-field';
   if (prefix) wrap.append(Object.assign(document.createElement('span'), { textContent: prefix }));
   const input = document.createElement('input');
-  Object.assign(input, { type: 'number', className: cls, value: value ?? '', min: cls === 'bulk-min' ? '2' : '0', step: cls === 'bulk-min' ? '1' : '0.5' });
+  // Text fields, read by parseMoney/parseWhole: number fields silently drop a typed comma ("0,5" → 5).
+  Object.assign(input, { type: 'text', className: cls, value: value ?? '', inputMode: cls === 'bulk-min' ? 'numeric' : 'decimal', autocomplete: 'off' });
   input.placeholder = cls === 'bulk-min' ? '100' : '—';
   input.setAttribute('aria-label', label);
   input.addEventListener('input', updateBulkUi);
+  input.addEventListener('change', () => { tidyMoneyInput(input); updateBulkUi(); });
   wrap.append(input);
   if (suffix) wrap.append(Object.assign(document.createElement('span'), { textContent: suffix }));
   return wrap;
@@ -2584,19 +2597,36 @@ function addBulkRow() {
 }
 
 function readBulkRows() {
-  const num = value => value === '' ? null : Number(value);
   return [...document.querySelectorAll('#bulk-rows .bulk-row')].map(row => ({
     row,
-    minPages: num(row.querySelector('.bulk-min').value),
-    bw: num(row.querySelector('.bulk-bw').value),
-    color: num(row.querySelector('.bulk-color').value),
+    minPages: parseWhole(row.querySelector('.bulk-min').value),
+    bw: parseMoney(row.querySelector('.bulk-bw').value),
+    color: parseMoney(row.querySelector('.bulk-color').value),
   }));
+}
+
+// Rupees typed by the owner: "2", "1.5", ".5" and "0,5" (comma as the decimal mark) are fine,
+// up to 2 digits of paise. Returns null for a blank field and NaN for anything else.
+function parseMoney(text) {
+  const value = String(text ?? '').trim().replace(/^₹\s*/, '').replace(',', '.');
+  if (value === '') return null;
+  return /^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(value) ? Number(value) : NaN;
+}
+function parseWhole(text) {
+  const value = String(text ?? '').trim();
+  if (value === '') return null;
+  return /^\d+$/.test(value) ? Number(value) : NaN;
+}
+// Show what will be saved: ".5" and "0,5" become "0.5", "1.50" becomes "1.5".
+function tidyMoneyInput(input) {
+  const value = input.classList.contains('bulk-min') ? parseWhole(input.value) : parseMoney(input.value);
+  if (typeof value === 'number' && !Number.isNaN(value)) input.value = String(value);
 }
 
 function basePrices() {
   return {
-    bw: parseFloat(document.getElementById('price-bw').value) || 0,
-    color: parseFloat(document.getElementById('price-color').value) || 0,
+    bw: parseMoney(document.getElementById('price-bw').value) || 0,
+    color: parseMoney(document.getElementById('price-color').value) || 0,
   };
 }
 
@@ -2604,6 +2634,9 @@ function basePrices() {
 function bulkProblem(rows, base) {
   const seen = new Set();
   for (const r of rows) {
+    for (const key of ['minPages', 'bw', 'color']) {
+      if (Number.isNaN(r[key])) return { row: r.row, cls: key === 'minPages' ? 'bulk-min' : 'bulk-' + key, text: key === 'minPages' ? 'Enter the page count as a whole number, for example 100.' : 'Enter the price as a number with up to 2 digits of paise, for example 0.5 or 1.25.' };
+    }
     if (!Number.isInteger(r.minPages) || r.minPages < 2 || r.minPages > 100000) return { row: r.row, cls: 'bulk-min', text: 'Bulk discounts start from 2 pages or more (whole numbers).' };
     if (seen.has(r.minPages)) return { row: r.row, cls: 'bulk-min', text: `There are two discounts from ${r.minPages} pages.` };
     seen.add(r.minPages);
@@ -2632,7 +2665,7 @@ function updateBulkUi() {
   const first = !problem && rows.find(r => r.bw !== null) ;
   if (first) {
     const pages = first.minPages + Math.round(first.minPages / 2);
-    const fmt = n => '₹' + (Math.round(n * 100) / 100).toLocaleString('en-IN');
+    const fmt = n => '₹' + (Math.round(n * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     example.innerHTML = `${pages} B&amp;W pages: <b>${fmt(pages * first.bw)}</b> instead of ${fmt(pages * base.bw)}`;
   } else example.textContent = rows.length >= MAX_BULK ? `Up to ${MAX_BULK} discounts.` : '';
 }
@@ -2649,9 +2682,29 @@ async function saveLocalSettings() {
   flashSaved('local-save-status', 'Saved');
 }
 
+let savingRemote = false;
 async function saveRemoteSettings(source) {
-  const bwVal = parseFloat(document.getElementById('price-bw').value) || 0;
-  const colorVal = parseFloat(document.getElementById('price-color').value) || 0;
+  const bulkBtn = document.getElementById('btn-save-bulk');
+  const priceBtn = document.getElementById('btn-save-remote');
+  const btn = source === 'bulk' ? bulkBtn : priceBtn;
+  const idleText = source === 'bulk' ? 'Save discounts' : 'Save pricing';
+  const bulkError = document.getElementById('bulk-error');
+  const showButton = (text, ms) => {
+    btn.textContent = text;
+    clearTimeout(btn.resetTimer);
+    if (ms) btn.resetTimer = setTimeout(() => { btn.textContent = idleText; }, ms);
+  };
+  if (savingRemote) return;
+
+  const bwVal = parseMoney(document.getElementById('price-bw').value);
+  const colorVal = parseMoney(document.getElementById('price-color').value);
+  for (const [value, id, label] of [[bwVal, 'price-bw', 'black & white'], [colorVal, 'price-color', 'colour']]) {
+    if (value === null || Number.isNaN(value)) {
+      showToast(`Enter the ${label} price per page as a number, for example 2 or 1.5.`, false);
+      document.getElementById(id).focus();
+      return;
+    }
+  }
   const simToggle = document.getElementById('toggle-simulation');
   const remote = {
     autoPrintEnabled:  document.getElementById('toggle-autoprint') ? document.getElementById('toggle-autoprint').checked : true,
@@ -2664,28 +2717,61 @@ async function saveRemoteSettings(source) {
   }
   // Bulk discounts go with every save once loaded and valid. An unfinished edit is left out
   // (the saved discounts stay) unless the owner pressed Save discounts.
+  if (source === 'bulk' && !bulkLoaded) {
+    bulkError.textContent = 'Bulk discounts have not loaded yet. Check the connection, then open Settings again.';
+    showToast('Could not save discounts. They have not loaded yet.', false);
+    return;
+  }
   if (bulkLoaded) {
+    // Fields not left yet may still show ".5" or "0,5": tidy them the same way as on leaving a field.
+    document.querySelectorAll('#bulk-rows input, #price-bw, #price-color').forEach(tidyMoneyInput);
     const rows = readBulkRows();
     const problem = bulkProblem(rows, { bw: bwVal, color: colorVal });
-    if (problem && source === 'bulk') { updateBulkUi(); problem.row.querySelector('.' + problem.cls).focus(); return; }
+    if (problem && source === 'bulk') {
+      updateBulkUi();
+      showToast(problem.text, false);
+      problem.row.querySelector('.' + problem.cls).focus();
+      return;
+    }
     if (!problem) remote.bulkTiers = rows.map(({ minPages, bw, color }) => ({ minPages, bw, color }));
   }
+
+  savingRemote = true;
+  btn.disabled = true;
+  showButton('Saving…');
   let result;
   try { result = await window.api.saveSettings({ remote }); } catch (e) { result = { error: e.message }; }
+  savingRemote = false;
+  btn.disabled = false;
+
   if (!result || result.error || result.success === false) {
     const text = result?.error || 'Could not save. Check the connection and try again.';
-    if (source === 'bulk') document.getElementById('bulk-error').textContent = text;
+    if (source === 'bulk') bulkError.textContent = text;
+    showButton(idleText);
     showToast(text, false);
     return;
   }
   document.getElementById('bw-current-price').textContent = `Current: ₹${bwVal}/page`;
   document.getElementById('color-current-price').textContent = `Current: ₹${colorVal}/page`;
-  if (remote.bulkTiers) flashSaved('bulk-save-status', 'Saved · live for customers');
+
+  // A server without bulk-discount support answers success but drops them. Say so, and keep the
+  // rows on screen (re-reading the server would wipe them).
+  if (remote.bulkTiers && typeof result.bulkTiersSaved !== 'number') {
+    bulkError.textContent = 'The ScanItPrintIt server has not been updated for bulk discounts yet, so they were not saved. Normal prices were saved.';
+    if (source === 'bulk') { showButton(idleText); showToast('Bulk discounts were not saved: server update needed.', false); return; }
+    showButton('Saved', 2000);
+    return;
+  }
+
+  bulkError.textContent = '';
+  showButton('Saved ✓', 2500);
+  if (source === 'bulk') {
+    const n = result.bulkTiersSaved ?? 0;
+    flashSaved('bulk-save-status', n ? 'Live for customers' : 'Discounts removed');
+    showToast(n ? 'Bulk discounts saved. Customers see them now.' : 'Bulk discounts removed.');
+  }
   // Re-read what the server stored (it drops discounts a new normal price has overtaken).
   void loadRemoteSettings();
-  const btn = document.getElementById('btn-save-remote');
-  btn.textContent = 'Saved';
-  setTimeout(() => btn.textContent = 'Save pricing', 2000);
 }
 
 // Light is the default. The choice is cached locally so the next start paints
@@ -2880,41 +2966,41 @@ function playNotificationBeep() {
   } catch (e) { console.warn('Audio error:', e); }
 }
 
+// Settings shop tile: the same B&W and colour posters that print (template + shop name + QR).
 async function loadQrPoster() {
-  const wrap = document.getElementById('qr-preview-wrap');
   const status = document.getElementById('qr-status');
-  status.textContent = 'Loading poster…';
+  const shopName = (document.getElementById('set-shop-name').textContent || '').trim();
+  document.querySelectorAll('#page-settings .poster-name').forEach(el => {
+    el.textContent = shopName && shopName !== '—' ? shopName : 'Your Shop';
+  });
+  requestAnimationFrame(fitPosterNames);
   try {
-    const qr = await window.api.getQrCode();
-    if (!qr.success) {
-      wrap.replaceChildren();
-      status.textContent = qr.error;
-      return;
-    }
-    const preview = document.createElement('div');
-    preview.className = 'qr-preview';
-    const image = document.createElement('img');
-    image.src = qr.dataUrl;
-    image.alt = 'Scan to print poster for this shop';
-    preview.appendChild(image);
-    wrap.replaceChildren(preview);
-    status.textContent = '';
+    const qr = await window.api.getShopQr();
+    if (!qr.success) throw new Error(qr.error);
+    document.querySelectorAll('#page-settings .poster-qr img').forEach(img => { img.src = qr.dataUrl; });
+    status.textContent = 'Download a PDF to print it at A4 size.';
   } catch {
-    status.textContent = 'Could not load the QR poster.';
+    status.textContent = 'Could not draw your QR code yet. The downloaded and printed posters still include it.';
   }
 }
 
-async function downloadQr() {
-  const button = document.getElementById('qr-download');
+async function downloadSettingsPoster(variant) {
+  const button = document.getElementById(`set-dl-${variant}`);
   const status = document.getElementById('qr-status');
+  if (button.disabled) return;
+  const label = button.innerHTML;
   button.disabled = true;
+  button.textContent = 'Preparing…';
   try {
-    const result = await window.api.downloadQrCode();
-    status.textContent = result.success ? 'Poster saved.' : result.cancelled ? '' : result.error;
-  } catch {
-    status.textContent = 'Could not save the QR poster.';
+    const result = await window.api.savePosterPdf(variant);
+    status.textContent = result.success
+      ? `${variant === 'color' ? 'Colour' : 'Black & white'} poster saved.`
+      : result.cancelled ? status.textContent : result.error;
+  } catch (error) {
+    status.textContent = error.message || 'Could not save the poster.';
   } finally {
     button.disabled = false;
+    button.innerHTML = label;
   }
 }
 

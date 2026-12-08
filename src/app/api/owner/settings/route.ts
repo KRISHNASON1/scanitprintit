@@ -96,7 +96,8 @@ export async function PATCH(req: NextRequest) {
       }
     });
 
-    return NextResponse.json({ success: true });
+    // bulkTiersSaved tells the agent this server stored its bulk rates (older servers ignore them).
+    return NextResponse.json({ success: true, ...(bulk ? { bulkTiersSaved: new Set(bulk.map(tier => tier.minPages)).size } : {}) });
   } catch (error) {
     console.error('[/api/owner/settings PATCH]', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

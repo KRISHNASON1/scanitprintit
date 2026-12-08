@@ -21,26 +21,6 @@ const shopUrlFor = slug => `https://www.scanitprintit.in/s/${encodeURIComponent(
 
 module.exports = {
   register(ipcMain, store, mainWindow, { storePackage = false } = {}) {
-    let posterCache;
-    async function getShopPoster() {
-      const token = store.get('token');
-      const slug = store.get('shopSlug');
-      if (!token || !slug) throw new Error('Pair this device and load your shop before opening its poster.');
-      const url = new URL(`/s/${encodeURIComponent(slug)}/poster`, process.env.SCANITPRINTIT_API || 'https://www.scanitprintit.in');
-      if (posterCache?.url === url.href) return { slug, buffer: posterCache.buffer };
-
-      const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
-      if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) {
-        throw new Error('Could not load the shop poster.');
-      }
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (store.get('token') !== token) throw new Error('The device signed out.');
-      if (!response.headers.get('cache-control')?.includes('no-store')) {
-        posterCache = { url: url.href, buffer };
-      }
-      return { slug, buffer };
-    }
-
     // ── Auth ─────────────────────────────────────────────────────────────────
     ipcMain.handle('auth:pair', async (_, code) => {
       const result = await agent.pair(code);
@@ -156,11 +136,7 @@ module.exports = {
     ipcMain.handle('trial:plans', () => shell.openExternal('https://www.scanitprintit.in/pricing'));
     ipcMain.handle('trial:terms', () => shell.openExternal('https://www.scanitprintit.in/terms'));
 
-    ipcMain.handle('auth:unpair', async () => {
-      const result = await agent.signOut();
-      if (result.success) posterCache = undefined;
-      return result;
-    });
+    ipcMain.handle('auth:unpair', () => agent.signOut());
 
     ipcMain.handle('auth:getState', () => {
       // Installs that were already paired before onboarding existed skip it.
@@ -348,32 +324,6 @@ module.exports = {
         return { success: true };
       } catch {
         return { success: false, error: 'Could not open the Windows printer settings.' };
-      }
-    });
-
-    ipcMain.handle('settings:getQrCode', async () => {
-      try {
-        const { buffer } = await getShopPoster();
-        return { success: true, dataUrl: `data:image/png;base64,${buffer.toString('base64')}` };
-      } catch {
-        return { success: false, error: 'Could not load the QR poster. Check your connection and try again.' };
-      }
-    });
-
-    ipcMain.handle('settings:downloadQrCode', async () => {
-      try {
-        const { slug, buffer } = await getShopPoster();
-        const filename = `scanitprintit-qr-${slug.replace(/[^a-z0-9_-]/gi, '-')}.png`;
-        const { filePath } = await dialog.showSaveDialog(mainWindow, {
-          defaultPath: path.join(os.homedir(), 'Desktop', filename),
-          filters: [{ name: 'PNG Image', extensions: ['png'] }],
-        });
-        if (!filePath) return { success: false, cancelled: true };
-        await fs.promises.writeFile(filePath, buffer);
-        shell.showItemInFolder(filePath);
-        return { success: true };
-      } catch {
-        return { success: false, error: 'Could not save the QR poster. Check your connection and try again.' };
       }
     });
 

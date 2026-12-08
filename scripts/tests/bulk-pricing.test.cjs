@@ -152,8 +152,20 @@ test('agent settings save bulk rates, and saves without them keep the saved ones
   assert.equal((await patch({ autoPrintEnabled: true, bwPricePerPage: 2, colorPricePerPage: 10 })).status, 200);
   assert.deepEqual(bulkRows(), ['BW:100:1.5', 'BW:500:1', 'COLOR:100:8']);
 
-  // The new Settings tab replaces them.
-  assert.equal((await patch({ bwPricePerPage: 2, colorPricePerPage: 10, bulkTiers: [{ minPages: 200, bw: 1.25, color: null }] })).status, 200);
+  // An older agent's save gets no bulkTiersSaved, so the agent can tell bulk rates were not involved.
+  assert.equal((await (await patch({ bwPricePerPage: 2, colorPricePerPage: 10 })).json()).bulkTiersSaved, undefined);
+
+  // Paise work: ₹0.50 a page.
+  const half = await patch({ bwPricePerPage: 2, colorPricePerPage: 10, bulkTiers: [{ minPages: 100, bw: 0.5, color: 0.5 }] });
+  assert.equal((await half.json()).bulkTiersSaved, 1);
+  assert.deepEqual(bulkRows(), ['BW:100:0.5', 'COLOR:100:0.5']);
+  assert.equal(pricing.totalFor(rows, 'BW', 150), 75);
+  assert.equal(pricing.totalFor(rows, 'COLOR', 101), 50.5);
+
+  // The new Settings tab replaces them, and the server confirms how many rates it stored.
+  const saved = await patch({ bwPricePerPage: 2, colorPricePerPage: 10, bulkTiers: [{ minPages: 200, bw: 1.25, color: null }] });
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).bulkTiersSaved, 1);
   assert.deepEqual(bulkRows(), ['BW:200:1.25']);
 
   // Invalid rates are refused and nothing changes.
