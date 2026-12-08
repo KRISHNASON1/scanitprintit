@@ -21,7 +21,7 @@ export default async function AdminShopPage({ params }: { params: Promise<{ shop
         take: 50,
         include: { files: true },
       },
-      agents: true,
+      agents: { orderBy: { lastSeenAt: 'desc' } },
       pricingTiers: true,
       user: { select: { username: true } },
     },

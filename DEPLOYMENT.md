@@ -81,7 +81,6 @@ Add **all** the following. Set **Environment = Production, Preview, Development*
 | `CASHFREE_SECRET_KEY` | your sandbox Secret | Cashfree dashboard |
 | `CASHFREE_ENV` | `SANDBOX` | Set manually |
 | `NEXT_PUBLIC_APP_URL` | `https://scanitprintit.in` | Set manually |
-| `NEXT_PUBLIC_CASHFREE_ENV` | `sandbox` | Set manually |
 | `CRON_SECRET` | 48-char hex string | `openssl rand -hex 24` |
 
 > [!CAUTION]

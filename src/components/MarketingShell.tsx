@@ -2,16 +2,17 @@ import DocumentLink from './DocumentLink';
 import type { ReactNode } from 'react';
 import { DM_Sans, Instrument_Serif } from 'next/font/google';
 import MarketingNav from './MarketingNav';
+import WhatsAppFloat from './WhatsAppFloat';
 import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_WHATSAPP_URL } from '@/lib/marketing';
 import styles from './marketing.module.css';
 
 const sans = DM_Sans({ subsets: ['latin'], variable: '--marketing-sans', display: 'swap' });
 const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], variable: '--marketing-serif', display: 'swap' });
 
-export default function MarketingShell({ children }: { children: ReactNode }) {
+export default function MarketingShell({ children, currentPath }: { children: ReactNode; currentPath?: string }) {
   return <div className={`${styles.site} ${sans.variable} ${serif.variable}`}>
     <a className={styles.skipLink} href="#main-content">Skip to content</a>
-    <MarketingNav />
+    <MarketingNav currentPath={currentPath} />
     <main id="main-content" tabIndex={-1}>{children}</main>
     <footer className={styles.footer}>
       <div className={styles.footerTop}>
@@ -22,5 +23,6 @@ export default function MarketingShell({ children }: { children: ReactNode }) {
       </div>
       <div className={styles.footerBottom}><span>© {new Date().getFullYear()} Enclope Enterprises</span><span>Your printer. Your prices. A clearer queue.</span></div>
     </footer>
+    <WhatsAppFloat />
   </div>;
 }

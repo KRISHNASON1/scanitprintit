@@ -3,27 +3,39 @@ import { isIP } from 'node:net';
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { defaultShopPricing, normalizeTrialPhone, SHOP_TRIAL_MS } from '@/lib/shop-trial';
+import { defaultShopPricing, normalizeTrialPhone, SHOP_TRIAL_MS, trialPrintLimit, trialPrintsUsed } from '@/lib/shop-trial';
 import { encryptTrialPayout, parseTrialPayout } from '@/lib/trial-payout';
+import { hashPassword } from '@/lib/passwords';
+import { generateShopLoginId } from '@/lib/shop-owner';
+import { parseDevice } from '@/lib/shop-devices';
 
 const MAX_NEW_TRIALS_PER_SOURCE = 5;
 const unavailable = 'A trial is already linked to these details. Use the original app or contact support.';
+const phoneUsed = 'This mobile number already has a free trial. Resume it on the PC where you started it, log in if you have bought a plan, or use another mobile number.';
 const trialSelect = {
-  phone: true, endsAt: true, convertedAt: true,
-  shop: { select: { id: true, name: true, slug: true, agents: { select: { tokenHash: true } } } },
+  phone: true, startedAt: true, endsAt: true, convertedAt: true,
+  shop: { select: { id: true, name: true, slug: true, agents: { select: { tokenHash: true } }, user: { select: { username: true } } } },
 } satisfies Prisma.ShopTrialSelect;
 type Trial = Prisma.ShopTrialGetPayload<{ select: typeof trialSelect }>;
 
-function reply(trial: Trial, token: string) {
+class ShopIdUnavailable extends Error {}
+
+const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+
+async function reply(trial: Trial, token: string, isNew = false) {
   const { id, name, slug } = trial.shop;
+  // printLimit is null for trials started under the earlier unlimited offer.
+  const printLimit = trialPrintLimit(trial);
+  const printsUsed = isNew ? 0 : await trialPrintsUsed(id, prisma);
   return NextResponse.json({
-    success: true, token, shop: { id, name, slug },
-    trial: { endsAt: trial.endsAt, convertedAt: trial.convertedAt, serverTime: Date.now() },
+    // loginShopId is the owner's Shop ID for signing in; null for trials started without a password.
+    success: true, token, shop: { id, name, slug }, loginShopId: trial.shop.user?.username ?? null,
+    trial: { endsAt: trial.endsAt, convertedAt: trial.convertedAt, serverTime: Date.now(), printLimit, printsUsed },
   }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(request: Request) {
-  const body: { key?: unknown; shopName?: unknown; phone?: unknown; resume?: unknown; payout?: unknown } | null = await request.json().catch(() => null);
+  const body: { key?: unknown; shopName?: unknown; phone?: unknown; resume?: unknown; payout?: unknown; email?: unknown; address?: unknown; password?: unknown; deviceId?: unknown; deviceName?: unknown } | null = await request.json().catch(() => null);
   const key = body?.key;
   if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) {
     return NextResponse.json({ error: 'Reopen the Windows app and try again.' }, { status: 400 });
@@ -46,7 +58,7 @@ export async function POST(request: Request) {
 
   try {
     const previous = await findTrial();
-    if (previous) return canResume(previous) ? reply(previous, token) : NextResponse.json({ error: unavailable }, { status: 409 });
+    if (previous) return canResume(previous) ? await reply(previous, token) : NextResponse.json({ error: unavailable }, { status: 409 });
     if (resume) return NextResponse.json({ error: 'No trial is linked to this app yet. Enter your shop details to start.' }, { status: 404 });
     // Older Windows app releases can still start a trial without sending this field.
     const payout = parseTrialPayout(body?.payout);
@@ -54,6 +66,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Enter a valid UPI ID or your bank account holder name, account number and IFSC.' }, { status: 400 });
     }
     const payoutDetails = payout ? encryptTrialPayout(payout, activationHash) : null;
+    // Windows app 1.1.x and earlier Store builds do not send email or address.
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : null;
+    if (body?.email != null && (!email || email.length > 254 || !emailPattern.test(email))) {
+      return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
+    }
+    const address = typeof body?.address === 'string' ? body.address.trim().replace(/\s+/gu, ' ') : null;
+    if (body?.address != null && (!address || address.length < 5 || address.length > 300 || /[\p{Cc}\p{Cf}]/u.test(address))) {
+      return NextResponse.json({ error: 'Enter the shop address (5 to 300 characters).' }, { status: 400 });
+    }
+    // Trials start without a password: the owner creates their Shop ID and password after paying for a plan
+    // (POST /api/agent/owner). Windows app builds from before that change still send one here, so it is accepted.
+    const password = typeof body?.password === 'string' ? body.password : null;
+    if (body?.password != null && (!password || password.length < 8 || password.length > 200)) {
+      return NextResponse.json({ error: 'Choose a password of 8 to 200 characters.' }, { status: 400 });
+    }
+    // Hash outside the transaction: hosted hashing can take longer than a transaction may stay open.
+    const passwordHash = password ? await hashPassword(password) : null;
 
     // Vercel supplies the original request IP. Keep only a keyed daily fingerprint.
     const origin = process.env.PRINT_WEB_HOST === 'cloudflare'
@@ -70,24 +99,44 @@ export async function POST(request: Request) {
       const existing = await tx.shopTrial.findUnique({ where: { activationHash }, select: trialSelect });
       if (existing) return existing;
       if (await tx.shopTrial.count({ where: { sourceHash } }) >= MAX_NEW_TRIALS_PER_SOURCE) return null;
+      let owner: { create: { username: string; password: string; role: 'SHOP_OWNER' } } | undefined;
+      if (passwordHash) {
+        let username = '';
+        for (let attempt = 0; attempt < 6 && !username; attempt++) {
+          const candidate = generateShopLoginId(shopName);
+          if (!await tx.user.findUnique({ where: { username: candidate }, select: { id: true } })) username = candidate;
+        }
+        if (!username) throw new ShopIdUnavailable();
+        owner = { create: { username, password: passwordHash, role: 'SHOP_OWNER' } };
+      }
       return tx.shopTrial.create({
         data: {
-          phone: phone!, activationHash, sourceHash, payoutDetails, startedAt: now, endsAt: new Date(+now + SHOP_TRIAL_MS),
+          phone: phone!, activationHash, sourceHash, payoutDetails, email, startedAt: now, endsAt: new Date(+now + SHOP_TRIAL_MS),
           shop: { create: {
-            name: shopName, slug: `${slugBase || 'shop'}-${randomBytes(6).toString('hex')}`, status: 'ACTIVE', autoPrintEnabled: true,
+            name: shopName, address, slug: `${slugBase || 'shop'}-${randomBytes(6).toString('hex')}`, status: 'ACTIVE', autoPrintEnabled: true,
             pricingTiers: { create: [...defaultShopPricing] },
-            agents: { create: { tokenHash, status: 'ONLINE', lastSeenAt: now } },
+            agents: { create: { tokenHash, status: 'ONLINE', lastSeenAt: now, ...parseDevice(body) } },
+            ...(owner ? { user: owner } : {}),
           } },
         },
         select: trialSelect,
       });
     });
     if (!trial) return NextResponse.json({ error: 'Trial signup limit reached for this connection. Try again later.' }, { status: 429 });
-    return canResume(trial) ? reply(trial, token) : NextResponse.json({ error: unavailable }, { status: 409 });
+    return canResume(trial) ? await reply(trial, token, +trial.startedAt === +now) : NextResponse.json({ error: unavailable }, { status: 409 });
   } catch (error) {
+    // Two signups drew the same Shop ID at once: ask the owner to try again, never "already linked".
+    const usernameTaken = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && JSON.stringify(error.meta ?? {}).includes('username');
+    if (error instanceof ShopIdUnavailable || usernameTaken) {
+      return NextResponse.json({ error: 'Could not create your Shop ID. Please try again.' }, { status: 503 });
+    }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       const previous = await findTrial();
-      if (previous && canResume(previous)) return reply(previous, token);
+      // Each mobile number gets one free trial; say so plainly rather than "already linked".
+      if (!previous && JSON.stringify(error.meta ?? {}).includes('phone')) {
+        return NextResponse.json({ error: phoneUsed }, { status: 409 });
+      }
+      if (previous && canResume(previous)) return await reply(previous, token);
       return NextResponse.json({ error: unavailable }, { status: 409 });
     }
     console.error('Trial signup failed', error instanceof Error ? error.name : undefined);

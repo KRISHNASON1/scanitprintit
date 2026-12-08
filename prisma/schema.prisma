@@ -79,6 +79,7 @@ model Shop {
   trial              ShopTrial?
   payouts            ShopPayout[]
   billingEntries     ShopBillingEntry[]
+  planPayments       ShopPlanPayment[]
 }
 
 model ShopTrial {
@@ -90,9 +91,19 @@ model ShopTrial {
   endsAt         DateTime
   convertedAt    DateTime?
   payoutDetails  String?
+  email          String?
   shop           Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@index([sourceHash])
+}
+
+// Failed Windows-agent sign-ins per owner username and keyed daily network fingerprint.
+model AgentLoginAttempt {
+  keyHash     String   @id
+  count       Int      @default(0)
+  windowStart DateTime
+
+  @@index([windowStart])
 }
 
 model ShopPricingTier {
@@ -128,7 +139,10 @@ model Order {
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
+  /// The PC that claimed this order for printing. Only that PC may report its result.
+  claimedByAgentId   String?
   shop               Shop        @relation(fields: [shopId], references: [id])
+  claimedBy          Agent?      @relation(fields: [claimedByAgentId], references: [id], onDelete: SetNull)
   files              File[]
   payoutItems        ShopPayoutItem[]
   refunds            OrderRefund[]
@@ -196,6 +210,21 @@ model ShopBillingEntry {
   @@index([shopId, createdAt])
 }
 
+/// A plan bought in the Windows app. The id is also the Cashfree order id (PLAN-…).
+/// paidAt stays null until Cashfree confirms the payment; the paid period is then a ShopBillingEntry.
+model ShopPlanPayment {
+  id               String    @id
+  shopId           String
+  plan             ShopPlan
+  amountPaise      Int
+  createdAt        DateTime  @default(now())
+  paidAt           DateTime?
+  paymentReference String?   @unique
+  shop             Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, createdAt])
+}
+
 model File {
   id              String   @id @default(uuid())
   orderId         String
@@ -210,16 +239,27 @@ model File {
   @@index([orderId])
 }
 
+/// One signed-in Windows PC. A shop can link up to MAX_SHOP_DEVICES PCs with the same Shop ID.
 model Agent {
   id              String      @id @default(uuid())
-  shopId          String      @unique
+  shopId          String
+  /// Random id each install keeps for life; apps older than 1.2 send none and share "legacy".
+  deviceId        String      @default("legacy")
+  deviceName      String?
+  /// Which orders this PC picks up: black & white, colour, or both.
+  printModes      PrintMode[] @default([BW, COLOR])
   tokenHash       String
   status          AgentStatus @default(OFFLINE)
   selectedPrinter String?
   lastSeenAt      DateTime    @default(now())
+  createdAt       DateTime    @default(now())
 
   shop            Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
   diagnostics     AgentDiagnostic[]
+  claimedOrders   Order[]
+
+  @@unique([shopId, deviceId])
+  @@index([tokenHash])
 }
 
 model AgentDiagnostic {

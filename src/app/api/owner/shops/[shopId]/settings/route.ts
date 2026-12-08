@@ -30,16 +30,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ sho
 
     // Update pricing tiers (simplified for prototype: we just delete and recreate)
     if (pricing) {
-      await prisma.shopPricingTier.deleteMany({
-        where: { shopId: shopId }
-      });
-
-      await prisma.shopPricingTier.createMany({
-        data: [
-          { shopId: shopId, mode: 'BW', minPages: 1, pricePerPage: pricing.BW },
-          { shopId: shopId, mode: 'COLOR', minPages: 1, pricePerPage: pricing.COLOR }
-        ]
-      });
+      // Replace only the base prices; bulk rates (minPages > 1) are set from the agent.
+      await prisma.$transaction([
+        prisma.shopPricingTier.deleteMany({ where: { shopId, minPages: { lte: 1 } } }),
+        prisma.shopPricingTier.createMany({
+          data: [
+            { shopId: shopId, mode: 'BW', minPages: 1, pricePerPage: pricing.BW },
+            { shopId: shopId, mode: 'COLOR', minPages: 1, pricePerPage: pricing.COLOR }
+          ]
+        }),
+      ]);
     }
 
     return NextResponse.json({ success: true });

@@ -5,20 +5,29 @@ import { verifyPassword } from '@/lib/passwords';
 import { cookies } from 'next/headers';
 
 export async function POST(req: NextRequest) {
-  try {
-    const { username, password } = await req.json();
+  const body = await req.json().catch(() => null);
+  const { username, password } = body ?? {};
+  if (typeof username !== 'string' || !username || typeof password !== 'string' || !password) {
+    return NextResponse.json({ error: 'Enter your username and password.' }, { status: 400 });
+  }
 
-    const user = await prisma.user.findUnique({ where: { username } });
+  let stage = 'lookup';
+  try {
+    const user = await prisma.user.findUnique({
+      where: { username },
+      select: { id: true, username: true, password: true, role: true, shopId: true },
+    });
     if (!user) {
       return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
     }
 
+    stage = 'verify';
     const isValid = await verifyPassword(password, user.password);
     if (!isValid) {
       return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
     }
 
-    // Create session
+    stage = 'session';
     const sessionData = {
       userId: user.id,
       username: user.username,
@@ -41,7 +50,7 @@ export async function POST(req: NextRequest) {
       redirectUrl: user.role === 'PLATFORM_ADMIN' ? '/admin' : (user.shopId ? `/owner/${user.shopId}` : '/admin')
     });
   } catch (error) {
-    console.error('Login error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error('Login failed', { stage, error: error instanceof Error ? error.name : 'UnknownError' });
+    return NextResponse.json({ error: 'Sign-in is temporarily unavailable. Please try again.' }, { status: 503 });
   }
 }

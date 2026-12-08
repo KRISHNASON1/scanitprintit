@@ -19,9 +19,9 @@ export default function SignInForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
       });
-      const data = await res.json();
-      if (data.success) window.location.href = data.redirectUrl;
-      else setError(data.error || 'Invalid credentials');
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) window.location.href = data.redirectUrl;
+      else setError(data?.error || (res.status >= 500 ? 'Sign-in is temporarily unavailable. Please try again.' : 'Sign-in failed. Please try again.'));
     } catch {
       setError('Network error. Please try again.');
     }

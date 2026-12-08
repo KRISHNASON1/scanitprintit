@@ -48,7 +48,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
       where: { id: orderId, status: order.status, updatedAt: order.updatedAt,
         ...(['PAID_QUEUED', 'PRINTING'].includes(status) ? { refunds: { none: {} } } : {}),
       },
-      data: { status },
+      // A requeued order is free for any of the shop's PCs to claim again.
+      data: status === 'PAID_QUEUED' ? { status, claimedByAgentId: null } : { status },
     });
     if (updated.count !== 1) return NextResponse.json({ error: 'The order changed. Refresh before trying again.' }, { status: 409 });
     if (status === 'PRINTED') purgeCompletedPrint(orderId);

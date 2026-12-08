@@ -21,7 +21,8 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
       where: { id: order.id, shopId: agent.shopId, status: order.status, updatedAt: order.updatedAt,
         ...(action !== 'cancel' ? { refunds: { none: {} } } : {}),
       },
-      data: { status: action === 'cancel' ? 'CANCELLED' : 'PAID_QUEUED' },
+      // Requeued orders are free for any PC to claim again.
+      data: { status: action === 'cancel' ? 'CANCELLED' : 'PAID_QUEUED', claimedByAgentId: null },
     });
     if (updated.count !== 1) return NextResponse.json({ error: 'The order changed. Refresh before trying again.' }, { status: 409 });
     return NextResponse.json({ success: true });
