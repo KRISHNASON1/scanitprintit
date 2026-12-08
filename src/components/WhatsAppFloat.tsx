@@ -8,14 +8,22 @@ const PREFILLED_MESSAGE = 'Hi ScanItPrintIt! Mera print shop hai, mujhe printing
 const SHOW_BUTTON_AFTER_MS = 3000;
 const SHOW_NOTIFICATION_AFTER_MS = 2000;
 const TYPING_MS = 1200;
-const SEEN_KEY = 'sipi-wa-seen';
-const CLOSED_KEY = 'sipi-wa-closed';
+// Within one visit the box shows instantly on every page. After this long away, the visit
+// counts as new: the 3-second intro plays again and a closed chat comes back.
+const VISIT_GAP_MS = 30 * 60 * 1000;
+const STORAGE_KEY = 'sipi-wa-visit';
 
-function readSession(key: string) {
-  try { return window.sessionStorage.getItem(key); } catch { return null; }
+type Visit = { time: string; lastSeen: number; closed: boolean };
+
+function readVisit(): Visit | null {
+  try {
+    const visit = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null') as Visit | null;
+    if (!visit || typeof visit.lastSeen !== 'number' || Date.now() - visit.lastSeen > VISIT_GAP_MS) return null;
+    return visit;
+  } catch { return null; }
 }
-function writeSession(key: string, value: string) {
-  try { window.sessionStorage.setItem(key, value); } catch { /* storage blocked: intro just replays */ }
+function writeVisit(visit: Visit) {
+  try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(visit)); } catch { /* storage blocked: intro just replays */ }
 }
 
 function WhatsAppIcon({ className }: { className: string }) {
@@ -31,13 +39,13 @@ export default function WhatsAppFloat() {
   const [time, setTime] = useState('');
 
   useEffect(() => {
-    // After the first page view in this tab, show everything straight away on every other page.
-    const saved = readSession(SEEN_KEY);
-    if (saved) {
+    const visit = readVisit();
+    if (visit) {
+      writeVisit({ ...visit, lastSeen: Date.now() });
       const showNow = window.setTimeout(() => {
         setInstant(true);
-        setTime(saved);
-        setChatClosed(readSession(CLOSED_KEY) === '1');
+        setTime(visit.time);
+        setChatClosed(visit.closed);
         setVisible(true);
         setNotify(true);
         setTyping(false);
@@ -46,13 +54,16 @@ export default function WhatsAppFloat() {
     }
 
     const now = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-    const showTimer = window.setTimeout(() => { setVisible(true); writeSession(SEEN_KEY, now); }, SHOW_BUTTON_AFTER_MS);
+    const showTimer = window.setTimeout(() => { setVisible(true); writeVisit({ time: now, lastSeen: Date.now(), closed: false }); }, SHOW_BUTTON_AFTER_MS);
     const notifyTimer = window.setTimeout(() => { setTime(now); setNotify(true); }, SHOW_BUTTON_AFTER_MS + SHOW_NOTIFICATION_AFTER_MS);
     const typingTimer = window.setTimeout(() => setTyping(false), SHOW_BUTTON_AFTER_MS + SHOW_NOTIFICATION_AFTER_MS + TYPING_MS);
     return () => { window.clearTimeout(showTimer); window.clearTimeout(notifyTimer); window.clearTimeout(typingTimer); };
   }, []);
 
-  const closeChat = () => { setChatClosed(true); writeSession(CLOSED_KEY, '1'); };
+  const closeChat = () => {
+    setChatClosed(true);
+    writeVisit({ time, lastSeen: Date.now(), closed: true });
+  };
 
   const href = `${SUPPORT_WHATSAPP_URL}?text=${encodeURIComponent(PREFILLED_MESSAGE)}`;
 
