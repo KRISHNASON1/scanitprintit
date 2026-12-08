@@ -93,8 +93,8 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 // ─── Settings Panel ───────────────────────────────────────────────────────────
 
 function SettingsPanel({ shop }: { shop: ShopInfo }) {
-  const bwTier = shop.pricingTiers.find(t => t.mode === 'BW');
-  const colorTier = shop.pricingTiers.find(t => t.mode === 'COLOR');
+  const bwTier = shop.pricingTiers.find(t => t.mode === 'BW' && t.minPages <= 1);
+  const colorTier = shop.pricingTiers.find(t => t.mode === 'COLOR' && t.minPages <= 1);
   const [bw, setBw] = useState(String(bwTier?.pricePerPage ?? 5));
   const [color, setColor] = useState(String(colorTier?.pricePerPage ?? 10));
   const [autoPrint, setAutoPrint] = useState(shop.autoPrintEnabled);

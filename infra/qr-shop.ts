@@ -24,7 +24,7 @@ export async function qrShop(slug: string, databaseUrl?: string): Promise<Respon
         trial."endsAt" AT TIME ZONE 'UTC' AS "endsAt",
         trial."convertedAt" AT TIME ZONE 'UTC' AS "convertedAt",
         COALESCE((
-          SELECT json_agg(json_build_object('mode', tier.mode, 'pricePerPage', tier."pricePerPage"))
+          SELECT json_agg(json_build_object('mode', tier.mode, 'minPages', tier."minPages", 'maxPages', tier."maxPages", 'pricePerPage', tier."pricePerPage") ORDER BY tier."minPages")
           FROM "ShopPricingTier" tier WHERE tier."shopId" = shop.id
         ), '[]'::json) AS "pricingTiers"
       FROM "Shop" shop LEFT JOIN "ShopTrial" trial ON trial."shopId" = shop.id

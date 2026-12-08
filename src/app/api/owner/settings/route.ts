@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
+import { basePrice, parseBulkTiers } from '@/lib/print-pricing';
 
 async function getAgentAndShop(req: NextRequest) {
   const authHeader = req.headers.get('authorization');
@@ -15,7 +16,8 @@ async function getAgentAndShop(req: NextRequest) {
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   return prisma.agent.findFirst({
     where: { tokenHash },
-    include: { shop: { include: { pricingTiers: true } } },
+    // Normal prices first: older agents read the first tier of each mode as the normal price.
+    include: { shop: { include: { pricingTiers: { orderBy: { minPages: 'asc' } } } } },
   });
 }
 
@@ -55,22 +57,44 @@ export async function PATCH(req: NextRequest) {
       updateData.simulationEnabled = body.simulationEnabled;
     }
 
-    await prisma.shop.update({ where: { id: shopId }, data: updateData });
+    // Base prices — accepts { bwPricePerPage, colorPricePerPage }
+    const hasBase = body.bwPricePerPage !== undefined || body.colorPricePerPage !== undefined;
+    const base = {
+      BW:    hasBase ? parseFloat(body.bwPricePerPage)    || 0 : basePrice(agent.shop.pricingTiers, 'BW'),
+      COLOR: hasBase ? parseFloat(body.colorPricePerPage) || 0 : basePrice(agent.shop.pricingTiers, 'COLOR'),
+    };
 
-    // Update pricing if provided — accepts { bwPricePerPage, colorPricePerPage }
-    if (body.bwPricePerPage !== undefined || body.colorPricePerPage !== undefined) {
-      const bwPrice    = parseFloat(body.bwPricePerPage)    || 0;
-      const colorPrice = parseFloat(body.colorPricePerPage) || 0;
-
-      // Delete and recreate (simple replace strategy)
-      await prisma.shopPricingTier.deleteMany({ where: { shopId } });
-      await prisma.shopPricingTier.createMany({
-        data: [
-          { shopId, mode: 'BW',    minPages: 1, pricePerPage: bwPrice },
-          { shopId, mode: 'COLOR', minPages: 1, pricePerPage: colorPrice },
-        ],
-      });
+    // Bulk rates — accepts { bulkTiers: [{ minPages, bw, color }] }. Older agents never send this,
+    // so their saves leave the shop's bulk rates as they are.
+    let bulk: { mode: 'BW' | 'COLOR'; minPages: number; pricePerPage: number }[] | null = null;
+    if (body.bulkTiers !== undefined) {
+      const parsed = parseBulkTiers(body.bulkTiers, base);
+      if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+      bulk = parsed.tiers;
     }
+
+    await prisma.$transaction(async tx => {
+      await tx.shop.update({ where: { id: shopId }, data: updateData });
+      if (hasBase) {
+        await tx.shopPricingTier.deleteMany({ where: { shopId, minPages: { lte: 1 } } });
+        await tx.shopPricingTier.createMany({
+          data: [
+            { shopId, mode: 'BW',    minPages: 1, pricePerPage: base.BW },
+            { shopId, mode: 'COLOR', minPages: 1, pricePerPage: base.COLOR },
+          ],
+        });
+      }
+      if (bulk) {
+        await tx.shopPricingTier.deleteMany({ where: { shopId, minPages: { gt: 1 } } });
+        if (bulk.length) await tx.shopPricingTier.createMany({ data: bulk.map(tier => ({ shopId, ...tier })) });
+      } else if (hasBase) {
+        // A bulk rate must stay cheaper than the normal price; drop any the new base price overtakes.
+        await tx.shopPricingTier.deleteMany({ where: { shopId, minPages: { gt: 1 }, OR: [
+          { mode: 'BW', pricePerPage: { gte: base.BW } },
+          { mode: 'COLOR', pricePerPage: { gte: base.COLOR } },
+        ] } });
+      }
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {

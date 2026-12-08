@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { confirmedRefund, recordCashfreePayment, recordCashfreeRefund, verifiedCapture, type CashfreePayment, type CashfreeRefund } from '@/lib/cashfree-payment';
 import { paise } from '@/lib/shop-finance';
+import { confirmPlanPayment, isPlanOrderId, planCapture } from '@/lib/shop-plan-payment';
 
 type CashfreeEvent = {
   event_time?: string;
@@ -35,6 +36,20 @@ export async function POST(request: Request) {
   const event = payload?.data;
   const cashfreeOrderId = event?.order?.order_id ?? event?.refund?.order_id;
   if (typeof cashfreeOrderId !== 'string') return NextResponse.json({ ok: true });
+
+  if (isPlanOrderId(cashfreeOrderId)) {
+    // A plan bought in the Windows app, not a customer print order.
+    const planPayment = await prisma.shopPlanPayment.findUnique({ where: { id: cashfreeOrderId } });
+    if (!planPayment || planPayment.paidAt || event?.payment?.payment_status !== 'SUCCESS') return NextResponse.json({ ok: true });
+    const capture = planCapture(planPayment, event.payment, payload.event_time);
+    if (!capture || event.order?.order_currency !== 'INR' || typeof event.order.order_amount !== 'number' ||
+        paise(event.order.order_amount) !== planPayment.amountPaise) {
+      console.warn('[Cashfree webhook] Plan payment details require review', { id: planPayment.id });
+      return NextResponse.json({ error: 'Payment details do not match' }, { status: 422 });
+    }
+    await confirmPlanPayment(planPayment, capture);
+    return NextResponse.json({ ok: true });
+  }
 
   const order = await prisma.order.findFirst({
     where: { cashfreeOrderId },

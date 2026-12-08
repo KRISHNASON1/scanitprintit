@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { readPrintUpload, type PreparedPrint } from '@/lib/print-upload-ticket';
+import { priceFor } from '@/lib/print-pricing';
 import { shopAcceptsOrders, shopOrderAccessSelect, shopOrderClosedMessage, trialPrintLimit, trialPrintsUsed, trialState } from '@/lib/shop-trial';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -46,20 +47,22 @@ export async function POST(request: Request) {
 
     const mode = printMode === 'COLOR' ? 'COLOR' : 'BW';
     const layout = sides === 'DOUBLE' ? 'DOUBLE' : 'SINGLE';
-    const tier = shop.pricingTiers.find(t => t.mode === mode) || shop.pricingTiers[0];
-    const pricePerPage = tier?.pricePerPage || 5.0;
     const pageCount = ready.reduce((pages, file) => pages + file.pages, 0) * copies;
     if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 2_147_483_647) {
       return error('Choose fewer copies or split the files into separate orders.', 400);
     }
-    const totalAmount = trialPrint ? 0 : Math.round(pageCount * pricePerPage * 100) / 100;
+    // Bulk rates apply to the whole order once its page count is reached.
+    const price = priceFor(shop.pricingTiers, mode, pageCount);
+    const totalAmount = trialPrint ? 0 : Math.round(pageCount * price.pricePerPage * 100) / 100;
     // Use the existing print queue so installed agents can process trial jobs.
     const status = trialPrint ? (shop.autoPrintEnabled ? 'PAID_QUEUED' : 'AWAITING_APPROVAL') : 'AWAITING_PAYMENT';
 
     const data = {
       id: orderId, orderNumber: randomBytes(4).toString('hex').toUpperCase(),
       shopId, status, pageCount, printSubtotal: totalAmount, totalAmount,
-      settings: { mode, sides: layout, copies, ...(trialPrint ? { trialPrint } : {}) },
+      settings: { mode, sides: layout, copies, ...(trialPrint ? { trialPrint } : {
+        pricePerPage: price.pricePerPage, ...(price.bulk ? { basePricePerPage: price.basePrice, bulkFromPages: price.bulk.minPages } : {}),
+      }) },
       files: { create: ready.map(file => ({
         id: file.id, originalName: file.originalName, cloudinaryUrl: file.storage,
         expiresAt: new Date(file.expiresAt),

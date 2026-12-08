@@ -79,6 +79,7 @@ model Shop {
   trial              ShopTrial?
   payouts            ShopPayout[]
   billingEntries     ShopBillingEntry[]
+  planPayments       ShopPlanPayment[]
 }
 
 model ShopTrial {
@@ -205,6 +206,21 @@ model ShopBillingEntry {
   createdAt      DateTime  @default(now())
   recordedBy     String
   shop           Shop      @relation(fields: [shopId], references: [id])
+
+  @@index([shopId, createdAt])
+}
+
+/// A plan bought in the Windows app. The id is also the Cashfree order id (PLAN-…).
+/// paidAt stays null until Cashfree confirms the payment; the paid period is then a ShopBillingEntry.
+model ShopPlanPayment {
+  id               String    @id
+  shopId           String
+  plan             ShopPlan
+  amountPaise      Int
+  createdAt        DateTime  @default(now())
+  paidAt           DateTime?
+  paymentReference String?   @unique
+  shop             Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@index([shopId, createdAt])
 }

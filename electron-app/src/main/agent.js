@@ -615,6 +615,32 @@ module.exports = {
     }
   },
 
+  /** The website this app talks to, e.g. https://www.scanitprintit.in */
+  webBase() {
+    return API_BASE.replace(/\/api\/?$/, '');
+  },
+
+  // Plans bought in the app. The server sets the price and confirms the payment with Cashfree.
+  async startPlanCheckout(plan) {
+    if (!store?.get('token')) return { success: false, error: 'Log in to your shop first.' };
+    if (!['MONTHLY', 'ANNUAL', 'LIFETIME'].includes(plan)) return { success: false, error: 'Choose a plan.' };
+    try {
+      const res = await apiFetch('/agent/plan', 'POST', { plan });
+      const data = res.json();
+      if (res.status !== 200 || typeof data.orderId !== 'string') return { success: false, error: data.error || 'Could not open the payment page. Please try again.' };
+      return { success: true, ...data };
+    } catch {
+      return { success: false, error: 'Could not reach ScanItPrintIt. Check your connection and try again.' };
+    }
+  },
+
+  async planPaymentStatus(orderId) {
+    const res = await apiFetch(`/agent/plan?order=${encodeURIComponent(orderId)}`);
+    const data = res.json();
+    if (res.status !== 200) throw new Error(data.error || `Status check failed (HTTP ${res.status}).`);
+    return data;
+  },
+
   async getDashboard() {
     const token = store?.get('token');
     const res  = await apiFetch('/owner/dashboard');

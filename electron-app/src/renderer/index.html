@@ -268,7 +268,58 @@
     .chart-bar-wrap:nth-child(odd):not(:last-child) .chart-label { visibility: hidden; }
 
     /* ── Settings ── */
-    #page-settings .card { max-width: 920px; }
+    /* Bento grid: tiles of different sizes on a 12-column grid */
+    #page-settings .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 14px; max-width: 1200px; }
+    .tile { display: flex; flex-direction: column; min-width: 0; padding: 18px 18px 16px; border-radius: 16px; transition: border-color .15s, box-shadow .15s; }
+    .tile:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); }
+    .span-4 { grid-column: span 4; } .span-6 { grid-column: span 6; } .span-8 { grid-column: span 8; } .row-2 { grid-row: span 2; }
+    .tile-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; min-height: 30px; }
+    .tile-head .card-title { margin: 0; }
+    .tile-chip { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--accent-light); color: var(--accent-strong); }
+    .tile-aside { margin-left: auto; }
+    .tile-big { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; color: var(--text-primary); overflow-wrap: anywhere; }
+    .tile-foot { margin-top: auto; padding-top: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .tile .settings-section { gap: 0; }
+    .tile .settings-row { background: transparent; border: 0; border-top: 1px solid var(--border-subtle); border-radius: 0; padding: 12px 0; }
+    .tile .settings-row:first-child { border-top: 0; padding-top: 0; }
+    .tile .settings-row:last-child { padding-bottom: 0; }
+    .tile .settings-row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
+    .tile .settings-actions { margin-top: 0; flex: none; }
+    .tile-shop .shop-name { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .tile-shop .qr-stage { flex: 1; display: grid; place-items: center; margin-top: 14px; padding: 16px; border-radius: 12px; background: var(--bg-muted); min-height: 200px; }
+    .tile-shop .tile-foot { flex-direction: column; align-items: stretch; }
+    .tile-shop .tile-foot .btn { justify-content: center; }
+    .tile-plan { background: linear-gradient(140deg, var(--accent-light), var(--bg-card) 70%); border-color: var(--accent-ring); }
+    .tile-plan .tile-chip { background: var(--accent); color: var(--on-accent); }
+    .tile-plan .settings-desc { margin-top: 4px; }
+    .price-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; }
+    .price-cell { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); min-width: 0; }
+    .price-input { display: flex; align-items: center; gap: 4px; }
+    .price-input span { font-size: 20px; font-weight: 700; color: var(--text-muted); }
+    .price-input input[type=number] { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 40px; padding: 4px 8px; }
+    .bulk-table { display: grid; gap: 8px; margin-top: 14px; }
+    .bulk-rows { display: grid; gap: 8px; }
+    .bulk-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) 30px; gap: 10px; align-items: center; }
+    .bulk-head span { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+    .bulk-field { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); }
+    .bulk-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+    .bulk-field span { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    .bulk-field input[type=number] { border: 0; box-shadow: none; background: transparent; padding: 6px 0; min-width: 0; flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .bulk-field input[type=number]:focus { box-shadow: none; }
+    .bulk-field.invalid { border-color: var(--danger); }
+    .bulk-empty { margin-top: 14px; padding: 14px; border: 1px dashed var(--border-strong); border-radius: 10px; font-size: 12.5px; color: var(--text-secondary); text-align: center; }
+    .bulk-error { color: var(--danger); font-weight: 500; }
+    .bulk-error:empty { display: none; }
+    .bulk-error:not(:empty) { margin-top: 10px; }
+    .bulk-example b { color: var(--success); font-weight: 600; }
+    @media (max-width: 1180px) {
+      #page-settings .bento { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .tile-printers { grid-row: auto; }
+      .span-4, .span-6 { grid-column: span 3; } .span-8 { grid-column: span 6; }
+    }
+    @media (max-width: 900px) {
+      .span-4, .span-6, .span-8 { grid-column: 1 / -1; } .row-2 { grid-row: auto; }
+    }
     .settings-section { display: flex; flex-direction: column; gap: 10px; }
     .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 13px 16px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
     .settings-row > div:first-child { min-width: 0; }
@@ -404,6 +455,11 @@
     .onb-login-row code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 20px; font-weight: 700; letter-spacing: .02em; color: var(--o-text); overflow-wrap: anywhere; user-select: all; }
     .onb-login-row .onb-btn { min-height: 38px; padding: 0 16px; font-size: 13px; }
     .onb-saved { margin-top: 16px; border-radius: 12px; padding: 12px 16px; font-size: 13.5px; line-height: 1.5; background: var(--success-bg); border: 1px solid var(--success-line); color: var(--success); }
+    .onb-saved-login { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--o-line); border-radius: 14px; background: var(--o-field); }
+    .onb-saved-login > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .onb-saved-login .onb-btn.small { width: auto; flex: none; }
+    .onb-saved-label { color: var(--o-muted); font-size: 12.5px; font-weight: 600; }
+    .onb-saved-login code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 16px; font-weight: 700; color: var(--o-text); overflow-wrap: anywhere; }
     .onb-saved.warn { background: var(--warning-bg); border-color: var(--warning-line); color: var(--warning); }
     .onb-saved .onb-link { font-size: 13.5px; margin-left: 6px; }
     .onb-saved b { word-break: break-all; }
@@ -514,16 +570,16 @@
         <!-- Step 1: choose Log in or Register -->
         <div class="onb-view" data-view="welcome">
           <h1 id="onb-heading">Welcome to ScanItPrintIt</h1>
-          <p class="onb-lead">Set up this PC to receive and print your shop's orders.</p>
+          <p class="onb-lead" id="onb-welcome-lead">Set up this PC to receive and print your shop's orders.</p>
           <div class="onb-choices">
             <button type="button" class="onb-choice" id="onb-login" onclick="showOnboarding('connect')">
               <span class="onb-choice-icon"><svg class="icon"><use href="#i-key"/></svg></span>
               <span class="onb-choice-text"><strong>Log in</strong><span>I already have a shop. Use my Shop ID and password.</span></span>
               <svg class="icon onb-choice-arrow"><use href="#i-arrow-right"/></svg>
             </button>
-            <button type="button" class="onb-choice" id="onb-register" onclick="showOnboarding('register')">
+            <button type="button" class="onb-choice" id="onb-register" onclick="chooseRegister()">
               <span class="onb-choice-icon"><svg class="icon"><use href="#i-store"/></svg></span>
-              <span class="onb-choice-text"><strong>Register</strong><span>New shop. Pick a plan or start a free trial.</span></span>
+              <span class="onb-choice-text"><strong>Register</strong><span id="onb-register-text">New shop. Pick a plan or start a free trial.</span></span>
               <span class="onb-pill">Free trial</span>
               <svg class="icon onb-choice-arrow"><use href="#i-arrow-right"/></svg>
             </button>
@@ -537,6 +593,11 @@
         <div class="onb-view" data-view="connect" hidden>
           <h1>Log in to your shop</h1>
           <p class="onb-lead">Enter the Shop ID and password from your ScanItPrintIt account.</p>
+          <div class="onb-saved-login" id="saved-login" hidden>
+            <span><span class="onb-saved-label">Saved on this PC</span><code id="saved-login-id"></code></span>
+            <button type="button" class="onb-btn primary small" id="saved-login-use" onclick="useSavedLogin(this)">Log in</button>
+            <button type="button" class="onb-link" onclick="forgetSavedLogin()">Forget</button>
+          </div>
           <form id="signin-form" class="onb-stack onb-signin" onsubmit="event.preventDefault(); doSignIn()">
             <label class="onb-field">Shop ID<input type="text" id="signin-id" placeholder="your-shop-id" autocomplete="username" maxlength="100" required></label>
             <label class="onb-field">Password<input type="password" id="signin-password" autocomplete="current-password" maxlength="200" required></label>
@@ -554,7 +615,7 @@
         <!-- Step 1b: register, pick a plan or start a free trial -->
         <div class="onb-view" data-view="register" hidden>
           <h1>Choose your plan</h1>
-          <p class="onb-lead">Every plan includes unlimited prints, QR ordering and the owner dashboard.</p>
+          <p class="onb-lead" id="onb-plans-lead">Every plan includes unlimited prints, QR ordering and the owner dashboard.</p>
           <div class="onb-plans">
             <article class="onb-plan featured">
               <span class="onb-plan-badge">Most popular</span>
@@ -562,21 +623,21 @@
               <div class="onb-price"><strong>₹300</strong><span>/ month</span></div>
               <p class="onb-plan-note">Pay one month at a time.</p>
               <ul><li>Unlimited print jobs</li><li>1 printer, 1 Windows PC</li><li>Email support</li></ul>
-              <button type="button" class="onb-btn small primary" onclick="choosePlan()">Choose<span class="onb-plan-name"> Monthly</span></button>
+              <button type="button" class="onb-btn small primary" onclick="choosePlan('MONTHLY', this)">Choose<span class="onb-plan-name"> Monthly</span></button>
             </article>
             <article class="onb-plan">
               <h2>Yearly</h2>
               <div class="onb-price"><strong>₹2,000</strong><span>/ year</span></div>
               <p class="onb-plan-note">Save ₹1,600 vs monthly.</p>
               <ul><li>Everything in Monthly</li><li>Priority support</li><li>Setup call</li></ul>
-              <button type="button" class="onb-btn small" onclick="choosePlan()">Choose<span class="onb-plan-name"> Yearly</span></button>
+              <button type="button" class="onb-btn small" onclick="choosePlan('ANNUAL', this)">Choose<span class="onb-plan-name"> Yearly</span></button>
             </article>
             <article class="onb-plan">
               <h2>Lifetime</h2>
               <div class="onb-price"><strong>₹5,000</strong></div>
               <p class="onb-plan-note">One-time payment. Yours for good.</p>
               <ul><li>Everything in Yearly</li><li>Lifetime updates</li><li>VIP onboarding</li></ul>
-              <button type="button" class="onb-btn small" onclick="choosePlan()">Choose<span class="onb-plan-name"> Lifetime</span></button>
+              <button type="button" class="onb-btn small" onclick="choosePlan('LIFETIME', this)">Choose<span class="onb-plan-name"> Lifetime</span></button>
             </article>
           </div>
           <div id="trial-options">
@@ -587,8 +648,8 @@
             </button>
           </div>
           <div class="onb-footer">
-            <button type="button" class="onb-btn" onclick="showOnboarding('welcome')">Back</button>
-            <span class="onb-note">Plans are paid on scanitprintit.in. Your trial shop moves to the plan you pick.</span>
+            <button type="button" class="onb-btn" id="register-back" onclick="closePlans()">Back</button>
+            <span class="onb-note">Pay securely in the app by UPI, card or net banking. You keep the same Shop ID and password.</span>
           </div>
         </div>
 
@@ -641,15 +702,15 @@
         <!-- Step 2: confirm -->
         <!-- Step 2a: the new trial's Shop ID and password -->
         <div class="onb-view" data-view="credentials" hidden>
-          <h1>Your shop login</h1>
-          <p class="onb-lead">Save these details. Use them to log in to this app and on scanitprintit.in. When you move to a paid plan you keep the same Shop ID and password.</p>
+          <h1 id="onb-cred-title">Your shop login</h1>
+          <p class="onb-lead" id="onb-cred-lead">Save these details. Use them to log in to this app and on scanitprintit.in. When you move to a paid plan you keep the same Shop ID and password.</p>
           <div class="onb-login-card">
             <div class="onb-login-row"><span>Shop ID</span><code id="onb-cred-id"></code><button type="button" class="onb-btn" onclick="copyCredential('id')">Copy</button></div>
             <div class="onb-login-row"><span>Password</span><code id="onb-cred-password"></code><button type="button" class="onb-btn" onclick="copyCredential('password')">Copy</button></div>
           </div>
           <div class="onb-saved" id="onb-cred-saved" role="status"></div>
           <div class="onb-actions"><button type="button" class="onb-btn" id="onb-cred-download" onclick="downloadCredentials()"><svg class="icon"><use href="#i-download"/></svg>Download login</button></div>
-          <div class="onb-footer"><span class="onb-note">Keep this file private.</span><button type="button" class="onb-btn primary" onclick="showOnboarding('confirm')">I've saved it, continue</button></div>
+          <div class="onb-footer"><span class="onb-note" id="onb-cred-note">Keep this file private.</span><button type="button" class="onb-btn" id="onb-cred-switch" onclick="useDifferentAccount(this)" hidden>Use a different account</button><button type="button" class="onb-btn primary" id="onb-cred-continue" onclick="continueFromCredentials()">I've saved it, continue</button></div>
         </div>
 
         <div class="onb-view" data-view="confirm" hidden>
@@ -766,7 +827,7 @@
       <div class="ah-trial" id="trial-banner" hidden>
         <div class="ah-meter" id="trial-time-meter"><span>Time left</span><strong id="trial-countdown"></strong><div class="ah-bar"><div id="trial-time-bar"></div></div></div>
         <div class="ah-meter" id="trial-prints-meter"><span>Prints left</span><strong id="trial-prints"></strong><div class="ah-bar"><div id="trial-prints-bar"></div></div></div>
-        <button class="btn btn-primary ah-upgrade" type="button" onclick="window.api.openTrialPlans()">Upgrade</button>
+        <button class="btn btn-primary ah-upgrade" type="button" onclick="openPlans()">Upgrade</button>
       </div>
       <span class="ah-sync" id="ah-sync">Syncing…</span>
       <button type="button" class="btn ah-sync-btn" id="btn-sync-now" onclick="syncNow()"><svg class="icon"><use href="#i-refresh"/></svg>Sync now</button>
@@ -923,47 +984,85 @@
           </div>
         </div>
 
-        <!-- SETTINGS PAGE -->
+        <!-- SETTINGS PAGE (bento grid) -->
         <div class="page" id="page-settings">
-          <!-- Shop Info -->
-          <div class="card">
-            <div class="card-title">Shop</div>
-            <div class="settings-section">
-              <div class="settings-row">
-                <div><div class="settings-label" id="set-shop-name">—</div></div>
+         <div class="bento">
+          <!-- Shop + QR poster -->
+          <section class="card tile tile-shop span-4 row-2">
+            <div class="tile-head">
+              <span class="tile-chip"><svg class="icon"><use href="#i-store"/></svg></span>
+              <div class="card-title">Shop</div>
+            </div>
+            <div class="shop-name" id="set-shop-name">—</div>
+            <div class="settings-desc">Scan to print poster. Put this at your counter so customers can send files from their phone.</div>
+            <div class="qr-stage"><div id="qr-preview-wrap"></div></div>
+            <div class="tile-foot">
+              <button id="qr-download" class="btn" onclick="downloadQr()"><svg class="icon"><use href="#i-download"/></svg>Download poster (PNG)</button>
+              <span id="qr-status" class="settings-desc" role="status"></span>
+            </div>
+          </section>
+
+          <!-- Plan -->
+          <section class="card tile tile-plan span-4">
+            <div class="tile-head">
+              <span class="tile-chip"><svg class="icon"><use href="#i-gift"/></svg></span>
+              <div class="card-title">Plan</div>
+            </div>
+            <div class="tile-big" id="set-plan-name">Free trial</div>
+            <div class="settings-desc" id="set-plan-desc">Choose a plan to keep printing after your trial.</div>
+            <div class="tile-foot">
+              <button type="button" class="btn btn-primary" id="set-plan-btn" onclick="openPlans()">Choose a plan</button>
+            </div>
+          </section>
+
+          <!-- Pricing -->
+          <section class="card tile span-4">
+            <div class="tile-head">
+              <span class="tile-chip"><svg class="icon"><use href="#i-rupee"/></svg></span>
+              <div class="card-title">Price per page</div>
+              <button class="btn btn-sm btn-primary tile-aside" onclick="saveRemoteSettings()" id="btn-save-remote">Save pricing</button>
+            </div>
+            <div class="price-grid">
+              <div class="price-cell">
+                <div class="settings-label">Black &amp; white</div>
+                <div class="price-input"><span>₹</span><input type="number" id="price-bw" step="0.5" min="0" oninput="updateBulkUi()" aria-label="Black and white price per page" /></div>
+                <div class="settings-desc" id="bw-current-price"></div>
               </div>
-              <div class="settings-row" style="flex-direction:column; align-items:flex-start; gap:12px;">
-                <div><div class="settings-label">Scan to print poster</div><div class="settings-desc">Put this at your counter so customers can send files from their phone.</div></div>
-                <div id="qr-preview-wrap"></div>
-                <button id="qr-download" class="btn" onclick="downloadQr()"><svg class="icon"><use href="#i-download"/></svg>Download poster (PNG)</button>
-                <span id="qr-status" class="settings-desc" role="status"></span>
+              <div class="price-cell">
+                <div class="settings-label">Colour</div>
+                <div class="price-input"><span>₹</span><input type="number" id="price-color" step="0.5" min="0" oninput="updateBulkUi()" aria-label="Colour price per page" /></div>
+                <div class="settings-desc" id="color-current-price"></div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <!-- PCs sharing this Shop ID -->
-          <div class="card">
-            <div class="card-title">PCs on this Shop ID</div>
-            <div class="settings-section">
-              <div class="settings-row">
-                <div><div class="settings-label">This PC prints</div><div class="settings-desc">Use one PC for black &amp; white and another for colour. Orders only go to a PC that prints their type.</div></div>
-                <select id="print-modes-select" style="width:230px;" onchange="savePrintModes()" aria-label="Orders this PC prints">
-                  <option value="BW,COLOR">Black &amp; white and colour</option>
-                  <option value="BW">Black &amp; white only</option>
-                  <option value="COLOR">Colour only</option>
-                </select>
-              </div>
-              <div class="settings-row" style="flex-direction:column; align-items:stretch; gap:10px;">
-                <div><div class="settings-label">Signed-in PCs <span id="devices-count" class="settings-desc"></span></div><div class="settings-desc">Log in with the same Shop ID and password on up to 3 PCs. Each order prints on only one of them.</div></div>
-                <div id="devices-list" class="device-list"></div>
-                <span id="devices-status" class="settings-desc" role="status"></span>
-              </div>
+          <!-- Bulk discount -->
+          <section class="card tile tile-bulk span-8">
+            <div class="tile-head">
+              <span class="tile-chip"><svg class="icon"><use href="#i-trend"/></svg></span>
+              <div class="card-title">Bulk discount</div>
+              <span class="save-hint tile-aside" id="bulk-save-status" role="status"></span>
+              <button class="btn btn-sm btn-primary" id="btn-save-bulk" onclick="saveRemoteSettings('bulk')">Save discounts</button>
             </div>
-          </div>
+            <p class="settings-desc">Charge less per page when an order reaches a page count. The lower price applies to every page in that order, and customers see it on their phone before they pay. Leave a price blank to keep the normal price for that colour.</p>
+            <div class="bulk-table" id="bulk-table" hidden>
+              <div class="bulk-row bulk-head" aria-hidden="true"><span>From</span><span>Black &amp; white</span><span>Colour</span><span></span></div>
+              <div id="bulk-rows" class="bulk-rows"></div>
+            </div>
+            <div class="bulk-empty" id="bulk-empty">No bulk discounts yet. Example: from 100 pages, ₹1.50 per page.</div>
+            <div class="settings-desc bulk-error" id="bulk-error" role="alert"></div>
+            <div class="tile-foot">
+              <button type="button" class="btn btn-sm" id="btn-add-bulk" onclick="addBulkRow()">+ Add discount</button>
+              <span class="settings-desc bulk-example" id="bulk-example"></span>
+            </div>
+          </section>
 
-          <!-- Printer -->
-          <div class="card">
-            <div class="card-title">Printers</div>
+          <!-- Printers -->
+          <section class="card tile tile-printers span-8 row-2">
+            <div class="tile-head">
+              <span class="tile-chip"><svg class="icon"><use href="#i-printer"/></svg></span>
+              <div class="card-title">Printers</div>
+            </div>
             <div class="settings-section">
               <div class="settings-row">
                 <div><div class="settings-label">Black &amp; white printer</div><div class="settings-desc">Used for B&amp;W jobs, and for colour jobs when no colour printer is set.</div></div>
@@ -981,11 +1080,11 @@
                 <div>
                   <div class="settings-label">Test print</div>
                   <div class="settings-desc">Prints your shop name and QR on an A4 counter poster. Use colour only on a colour printer.</div>
-                  <div class="settings-actions">
-                    <button class="btn btn-sm btn-primary" id="btn-print-test" onclick="printTestPage('bw')"><svg class="icon"><use href="#i-printer"/></svg>B&amp;W QR poster</button>
-                    <button class="btn btn-sm" id="btn-print-test-color" onclick="printTestPage('color')"><svg class="icon"><use href="#i-printer"/></svg>Colour QR poster</button>
-                  </div>
                   <div class="settings-desc" id="printer-test-result" role="status"></div>
+                </div>
+                <div class="settings-actions">
+                  <button class="btn btn-sm btn-primary" id="btn-print-test" onclick="printTestPage('bw')"><svg class="icon"><use href="#i-printer"/></svg>B&amp;W QR poster</button>
+                  <button class="btn btn-sm" id="btn-print-test-color" onclick="printTestPage('color')"><svg class="icon"><use href="#i-printer"/></svg>Colour QR poster</button>
                 </div>
               </div>
               <div class="settings-row">
@@ -997,31 +1096,38 @@
                 <label class="toggle"><input type="checkbox" id="toggle-simulation" onchange="saveRemoteSettings()" aria-label="Simulation mode"><div class="toggle-slider"></div></label>
               </div>
             </div>
-          </div>
+          </section>
 
-          <!-- Pricing -->
-          <div class="card">
-            <div class="section-header">
-              <div class="card-title" style="margin:0;">Pricing per page (INR)</div>
-              <button class="btn btn-sm btn-primary" onclick="saveRemoteSettings()" id="btn-save-remote">Save pricing</button>
+          <!-- PCs sharing this Shop ID -->
+          <section class="card tile span-6">
+            <div class="tile-head">
+              <span class="tile-chip"><svg class="icon"><use href="#i-layers"/></svg></span>
+              <div class="card-title">PCs on this Shop ID</div>
+              <span id="devices-count" class="settings-desc tile-aside"></span>
             </div>
             <div class="settings-section">
-              <div class="settings-row">
-                <div><div class="settings-label">Black &amp; white</div><div class="settings-desc" id="bw-current-price"></div></div>
-                <input type="number" id="price-bw" step="0.5" min="0" style="width:110px;" aria-label="Black and white price per page" />
+              <div class="settings-row stack">
+                <div><div class="settings-label">This PC prints</div><div class="settings-desc">Use one PC for black &amp; white and another for colour. Orders only go to a PC that prints their type.</div></div>
+                <select id="print-modes-select" onchange="savePrintModes()" aria-label="Orders this PC prints">
+                  <option value="BW,COLOR">Black &amp; white and colour</option>
+                  <option value="BW">Black &amp; white only</option>
+                  <option value="COLOR">Colour only</option>
+                </select>
               </div>
-              <div class="settings-row">
-                <div><div class="settings-label">Colour</div><div class="settings-desc" id="color-current-price"></div></div>
-                <input type="number" id="price-color" step="0.5" min="0" style="width:110px;" aria-label="Colour price per page" />
+              <div class="settings-row stack">
+                <div><div class="settings-label">Signed-in PCs</div><div class="settings-desc">Log in with the same Shop ID and password on up to 3 PCs. Each order prints on only one of them.</div></div>
+                <div id="devices-list" class="device-list"></div>
+                <span id="devices-status" class="settings-desc" role="status"></span>
               </div>
             </div>
-          </div>
+          </section>
 
           <!-- Appearance & alerts -->
-          <div class="card">
-            <div class="section-header">
-              <div class="card-title" style="margin:0;">Appearance and alerts</div>
-              <span class="save-hint" id="local-save-status" role="status"></span>
+          <section class="card tile span-6">
+            <div class="tile-head">
+              <span class="tile-chip"><svg class="icon"><use href="#i-sun"/></svg></span>
+              <div class="card-title">Appearance and alerts</div>
+              <span class="save-hint tile-aside" id="local-save-status" role="status"></span>
             </div>
             <div class="settings-section">
               <div class="settings-row">
@@ -1045,37 +1151,40 @@
                 <button type="button" class="btn" id="startup-settings" hidden onclick="window.api.openStartupApps()">Open Windows settings</button>
               </div>
             </div>
-          </div>
+          </section>
 
           <!-- Connection -->
-          <div class="card">
-            <div class="card-title">Connection</div>
+          <section class="card tile span-4">
+            <div class="tile-head">
+              <span class="tile-chip"><svg class="icon"><use href="#i-refresh"/></svg></span>
+              <div class="card-title">Connection</div>
+              <span id="set-conn-status" class="badge badge-success tile-aside">Paired</span>
+            </div>
             <div class="settings-section">
               <div class="settings-row">
                 <div><div class="settings-label">Server</div><div class="settings-desc">https://www.scanitprintit.in/api</div></div>
-                <span id="set-conn-status" class="badge badge-success">Paired</span>
               </div>
               <div class="settings-row">
                 <div><div class="settings-label">Support diagnostics</div><div class="settings-desc">Print errors and printer status sync automatically. Documents and passwords are excluded.</div></div>
                 <span id="diagnostic-status" class="settings-desc">Checking…</span>
               </div>
-              <div>
-                <button id="settings-sign-out" class="btn btn-danger" onclick="doSignOut(this)"><svg class="icon"><use href="#i-logout"/></svg>Sign out</button>
-              </div>
             </div>
-          </div>
+            <div class="tile-foot">
+              <button id="settings-sign-out" class="btn btn-danger" onclick="doSignOut(this)"><svg class="icon"><use href="#i-logout"/></svg>Sign out</button>
+            </div>
+          </section>
 
           <!-- Software Update -->
-          <div class="card">
-            <div class="section-header">
-              <div class="card-title" style="margin:0;">Software update</div>
-              <button class="btn btn-sm" id="btn-check-update" onclick="checkForUpdates()"><svg class="icon"><use href="#i-refresh"/></svg>Check for updates</button>
+          <section class="card tile span-4">
+            <div class="tile-head">
+              <span class="tile-chip"><svg class="icon"><use href="#i-download"/></svg></span>
+              <div class="card-title">Software update</div>
+              <button class="btn btn-sm tile-aside" id="btn-check-update" onclick="checkForUpdates()"><svg class="icon"><use href="#i-refresh"/></svg>Check for updates</button>
             </div>
+            <div class="tile-big" id="current-version">Loading...</div>
+            <div class="settings-desc">Current version</div>
             <p class="settings-desc" id="store-updates-description" hidden>Microsoft Store delivers updates for this app.</p>
-            <div class="settings-section">
-              <div class="settings-row">
-                <div><div class="settings-label">Current version</div><div class="settings-desc" id="current-version">Loading...</div></div>
-              </div>
+            <div class="settings-section" style="margin-top:12px;">
               <div id="update-status-row" class="settings-row" style="display:none; flex-direction:column; align-items:flex-start; gap:8px;">
                 <div id="update-status-text"></div>
               </div>
@@ -1087,7 +1196,8 @@
                 <button class="btn btn-primary" onclick="installUpdate()">Restart and install update</button>
               </div>
             </div>
-          </div>
+          </section>
+         </div>
         </div>
 
       </main><!-- /main -->
@@ -1125,7 +1235,6 @@
   </div><!-- /main-app -->
 </div><!-- /app -->
 
-<script src="../../stub.js"></script>
 <script>
 // Paint the saved theme before anything loads (light by default).
 try { if (localStorage.getItem('sip-theme') === 'dark') document.body.classList.add('dark-theme'); } catch {}
@@ -1230,6 +1339,11 @@ function showOnboarding(view) {
   // The Support build can only sign in an existing shop: no Register, plans or trial.
   const support = options.dataset.support === 'true';
   if (support && ['welcome', 'register', 'details'].includes(view)) view = 'connect';
+  if (view !== 'register') plansFromApp = false;
+  document.getElementById('register-back').textContent = plansFromApp ? 'Close' : 'Back';
+  document.getElementById('onb-plans-lead').textContent = plansFromApp
+    ? 'Pay in the app. Your shop, Shop ID and password stay the same.'
+    : 'Every plan includes unlimited prints, QR ordering and the owner dashboard.';
   document.getElementById('signin-back').hidden = support;
   screen.style.display = 'flex';
   screen.classList.toggle('standalone', document.getElementById('main-app').style.display === 'none');
@@ -1240,8 +1354,9 @@ function showOnboarding(view) {
     item.classList.toggle('done', number < step);
     item.classList.toggle('current', number === step);
   }
-  options.hidden = support;
+  options.hidden = support || plansFromApp;
   document.getElementById('pair-error').hidden = true;
+  if (view === 'connect') void paintSavedLogin();
   if (view === 'details') showTrialPayoutMethod();
   if (view === 'credentials') paintCredentials();
   if (view === 'confirm') paintOnboardingConfirm();
@@ -1260,10 +1375,186 @@ function showTrialForm(active) {
   showOnboarding(active ? 'details' : 'register');
 }
 
-// Plans are bought on the website; the shop can start with the free trial meanwhile.
-function choosePlan() {
-  void window.api.openTrialPlans();
-  showToast('Opening plans on scanitprintit.in in your browser.');
+// ─── Plans: bought in the app with Cashfree ───────────────────────────────────
+const PLAN_LABELS = { MONTHLY: 'Monthly', ANNUAL: 'Yearly', LIFETIME: 'Lifetime' };
+let pendingPlan = null;     // chosen before logging in or registering; bought right after
+let plansFromApp = false;   // the plans screen was opened from the signed-in app (Upgrade, Settings)
+let planBusy = false;
+
+function openPlans() {
+  plansFromApp = true;
+  showOnboarding('register');
+}
+
+function closePlans() {
+  if (plansFromApp) {
+    plansFromApp = false;
+    hideOnboarding();
+    return;
+  }
+  pendingPlan = null;
+  paintPlanIntent();
+  showOnboarding('welcome');
+}
+
+// With a plan picked but no account yet, Register creates the shop (and its Shop ID) first.
+function chooseRegister() {
+  showOnboarding(pendingPlan ? 'details' : 'register');
+}
+
+function paintPlanIntent() {
+  const label = PLAN_LABELS[pendingPlan];
+  document.getElementById('onb-welcome-lead').textContent = label
+    ? `To buy the ${label} plan, log in to your shop or register a new one. Payment opens right after.`
+    : "Set up this PC to receive and print your shop's orders.";
+  document.querySelector('#onb-register .onb-pill').hidden = Boolean(label);
+  document.getElementById('onb-register-text').textContent = label
+    ? `New shop. Create your Shop ID, then pay for ${label}.`
+    : 'New shop. Pick a plan or start a free trial.';
+}
+
+function choosePlan(plan, button) {
+  void buyPlan(plan, button);
+}
+
+async function buyPlan(plan, button = null) {
+  if (planBusy || accessBusy || !PLAN_LABELS[plan]) return;
+  // Signed out with a saved login: paying logs this PC in, which signs out any other PC of the shop.
+  const auth = await window.api.getAuthState().catch(() => ({}));
+  if (!auth.paired && auth.savedLogin?.shopId && !confirm(`To pay, this PC logs in to ${auth.savedLogin.shopId} with the login saved here.\n\nIf another PC is printing for this shop, it will be signed out and stop receiving orders.`)) return;
+  if (planBusy || accessBusy) return;
+  planBusy = true;
+  const buttons = [...document.querySelectorAll('.onb-plan .onb-btn, #set-plan-btn, .ah-upgrade, #onb-cred-continue')];
+  buttons.forEach(item => { item.disabled = true; });
+  const label = button?.innerHTML;
+  if (button) button.textContent = 'Opening payment…';
+  let pendingOrder = null;
+  try {
+    const result = await window.api.buyPlan(plan);
+    if (result.needsLogin) {
+      pendingPlan = plan;
+      paintPlanIntent();
+      if (result.error) showToast(result.error, false);
+      showOnboarding('welcome');
+      return;
+    }
+    pendingPlan = null;
+    paintPlanIntent();
+    if (result.success) return void await showPlanPaid(result);
+    if (result.signedIn) await init();
+    if (result.pending) {
+      pendingOrder = result.orderId;
+      showToast('Payment sent. Confirming it with the bank… this can take a minute.');
+    } else if (result.cancelled) {
+      showToast('Payment not completed. You have not been charged.', false);
+    } else {
+      showToast(result.error || 'Could not open the payment. Please try again.', false);
+    }
+  } catch {
+    showToast('Could not open the payment. Please try again.', false);
+  } finally {
+    planBusy = false;
+    buttons.forEach(item => { item.disabled = false; });
+    if (button && label !== undefined) button.innerHTML = label;
+  }
+  if (pendingOrder) void watchPlanPayment(pendingOrder);
+}
+
+// Cashfree can confirm a payment after the window closed: keep asking for two minutes.
+async function watchPlanPayment(orderId) {
+  for (let i = 0; i < 24; i++) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    const status = await window.api.checkPlanPayment(orderId).catch(() => null);
+    if (status?.status === 'PAID') {
+      return void await showPlanPaid({ plan: status.plan, nextDueAt: status.nextDueAt, login: null });
+    }
+  }
+  showToast('We have not received the payment yet. If money left your account, message us on WhatsApp and we will activate your plan.', false);
+}
+
+async function showPlanPaid(result) {
+  onboardingContext = {
+    path: 'plan', shopName: result.login?.shopName || onboardingContext?.shopName || null,
+    paidPlan: { plan: result.plan, nextDueAt: result.nextDueAt },
+    credentials: result.login ? { shopId: result.login.shopId, password: result.login.password, savedTo: null } : null,
+  };
+  plansFromApp = false;
+  if (result.signedIn) await init();
+  else void loadDashboard();
+  if (onboardingContext.credentials) showOnboarding('credentials');
+  else {
+    const auth = await window.api.getAuthState();
+    if (auth.onboardingPending) showOnboarding('confirm');
+    else hideOnboarding();
+    showToast(`Payment received. Your ${PLAN_LABELS[result.plan] || ''} plan is active.`);
+  }
+}
+
+function planPeriodText(paidPlan) {
+  const label = PLAN_LABELS[paidPlan?.plan] || 'new';
+  const due = paidPlan?.nextDueAt ? new Date(paidPlan.nextDueAt) : null;
+  if (!due || !Number.isFinite(+due)) return `Your ${label} plan is active.`;
+  return `Your ${label} plan is active until ${due.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })}.`;
+}
+
+async function continueFromCredentials() {
+  // A plan picked before registering is paid for right after the account exists.
+  if (pendingPlan) return void await buyPlan(pendingPlan, document.getElementById('onb-cred-continue'));
+  if (!onboardingContext?.paidPlan) return showOnboarding('confirm');
+  const auth = await window.api.getAuthState();
+  if (auth.onboardingPending) return showOnboarding('confirm');
+  onboardingContext = null;
+  hideOnboarding();
+}
+
+// Sign out, forget the saved login, then register a new shop or log in to another one.
+async function useDifferentAccount(button) {
+  if (!confirm('Sign out of this shop on this PC and forget its saved login?\n\nKeep your login file: you need it to come back to this shop. Each mobile number gets one free trial.')) return;
+  button.disabled = true;
+  try {
+    const result = await window.api.unpair();
+    if (!result.success) { showToast(result.error || 'Could not sign out. Please try again.', false); return; }
+    await window.api.forgetLogin();
+    window.location.hash = 'register';
+    window.location.reload();
+  } finally { button.disabled = false; }
+}
+
+async function paintSavedLogin() {
+  const saved = await window.api.savedLogin().catch(() => null);
+  document.getElementById('saved-login').hidden = !saved;
+  document.getElementById('saved-login-id').textContent = saved?.shopId || '';
+  return saved;
+}
+
+async function useSavedLogin(button) {
+  await submitAccess(button, 'Logging in…', replaceDeviceId => window.api.useSavedLogin({ replaceDeviceId }), 'signin');
+  if (pendingPlan && (await window.api.getAuthState()).paired) await buyPlan(pendingPlan);
+}
+
+async function forgetSavedLogin() {
+  if (!confirm('Forget the login saved on this PC? You will need your Shop ID and password to log in again.')) return;
+  await window.api.forgetLogin();
+  await paintSavedLogin();
+  showToast('Saved login removed from this PC.');
+}
+
+function paintPlanSettings(plan, trial) {
+  const name = document.getElementById('set-plan-name');
+  const desc = document.getElementById('set-plan-desc');
+  const button = document.getElementById('set-plan-btn');
+  if (plan?.plan) {
+    name.textContent = `${PLAN_LABELS[plan.plan] || plan.plan} plan`;
+    desc.textContent = plan.plan === 'LIFETIME' && !plan.nextDueAt ? 'Paid for life. Nothing more to pay.'
+      : planPeriodText(plan).replace(/^Your \S+ plan is active/, 'Active') + ' Renew any time; the new period starts when this one ends.';
+    button.textContent = 'Renew or change plan';
+    button.hidden = plan.plan === 'LIFETIME' && !plan.nextDueAt;
+  } else {
+    name.textContent = trial ? 'Free trial' : 'No plan';
+    desc.textContent = 'Choose a plan to keep receiving orders after your trial.';
+    button.textContent = 'Choose a plan';
+    button.hidden = false;
+  }
 }
 
 function setTrialResume(canResume) {
@@ -1311,6 +1602,7 @@ async function doSignIn() {
     if (result.success) document.getElementById('signin-password').value = '';
     return result;
   }, 'signin');
+  if (pendingPlan && (await window.api.getAuthState()).paired) await buyPlan(pendingPlan);
 }
 
 async function doPair() {
@@ -1379,11 +1671,21 @@ function toggleTrialPasswords(button) {
 function paintCredentials() {
   const login = onboardingContext?.credentials;
   if (!login) return showOnboarding('confirm');
+  const paid = onboardingContext.paidPlan;
+  document.getElementById('onb-cred-title').textContent = paid ? 'Payment received' : 'Your shop login';
+  document.getElementById('onb-cred-lead').textContent = paid
+    ? `${planPeriodText(paid)} Your Shop ID and password stay the same. Download them again if you need a copy.`
+    : 'Save these details. Use them to log in to this app and on scanitprintit.in. When you move to a paid plan you keep the same Shop ID and password.';
+  document.getElementById('onb-cred-switch').hidden = !paid;
+  document.getElementById('onb-cred-note').hidden = Boolean(paid);
+  document.getElementById('onb-cred-continue').textContent = paid ? 'Continue'
+    : pendingPlan ? `I've saved it, pay for ${PLAN_LABELS[pendingPlan]}` : "I've saved it, continue";
   document.getElementById('onb-cred-id').textContent = login.shopId;
   document.getElementById('onb-cred-password').textContent = login.password || '';
   const saved = document.getElementById('onb-cred-saved');
-  saved.classList.toggle('warn', !login.savedTo);
+  saved.classList.toggle('warn', !login.savedTo && !paid);
   saved.replaceChildren();
+  saved.hidden = Boolean(paid);
   if (login.savedTo) {
     const name = login.savedTo.split(/[\\/]/).pop();
     const show = Object.assign(document.createElement('button'), { type: 'button', className: 'onb-link', textContent: 'Show file' });
@@ -1910,6 +2212,7 @@ async function loadDashboard() {
     if (request !== dashboardRequest) return 'ok';
     state.dashboardData = data;
     if ('trial' in data) showTrialStatus(data.trial, data._cached ? data._cachedAt : Date.now());
+    if ('plan' in data || 'trial' in data) paintPlanSettings(data.plan, data.trial);
 
     if (data._cached) {
       const mins = Math.floor((Date.now() - data._cachedAt) / 60000);
@@ -2183,12 +2486,20 @@ async function loadSettings() {
   fillPrinterSelect(document.getElementById('color-printer-select'), printers, s.colorPrinter, { label: 'Same as black & white', value: '' });
   void refreshPrinterHealth();
 
-  // Load remote settings (current pricing)
+  await loadRemoteSettings();
+}
+
+// Bulk rates are saved only after they loaded, so a failed load can never erase them.
+let bulkLoaded = false;
+const MAX_BULK = 3;
+const isBaseTier = t => (t.minPages ?? 1) <= 1;
+
+async function loadRemoteSettings() {
   try {
     const remote = await window.api.getRemoteSettings();
     if (remote.pricingTiers) {
-      const bw = remote.pricingTiers.find(t => t.mode === 'BW');
-      const color = remote.pricingTiers.find(t => t.mode === 'COLOR');
+      const bw = remote.pricingTiers.find(t => t.mode === 'BW' && isBaseTier(t));
+      const color = remote.pricingTiers.find(t => t.mode === 'COLOR' && isBaseTier(t));
       if (bw) {
         document.getElementById('price-bw').value = bw.pricePerPage;
         document.getElementById('bw-current-price').textContent = `Current: ₹${bw.pricePerPage}/page`;
@@ -2197,6 +2508,17 @@ async function loadSettings() {
         document.getElementById('price-color').value = color.pricePerPage;
         document.getElementById('color-current-price').textContent = `Current: ₹${color.pricePerPage}/page`;
       }
+      // One row per page count, with the B&W and colour rates side by side.
+      const rows = new Map();
+      for (const tier of remote.pricingTiers) {
+        if (isBaseTier(tier)) continue;
+        const row = rows.get(tier.minPages) || { minPages: tier.minPages, bw: '', color: '' };
+        row[tier.mode === 'COLOR' ? 'color' : 'bw'] = tier.pricePerPage;
+        rows.set(tier.minPages, row);
+      }
+      renderBulkRows([...rows.values()].sort((a, b) => a.minPages - b.minPages));
+      bulkLoaded = true;
+      document.getElementById('bulk-error').textContent = '';
     }
     if (document.getElementById('toggle-autoprint')) {
       document.getElementById('toggle-autoprint').checked = remote.autoPrintEnabled ?? true;
@@ -2208,7 +2530,111 @@ async function loadSettings() {
       const simToggle = document.getElementById('toggle-simulation');
       if (simToggle) simToggle.checked = remote.simulationEnabled;
     }
-  } catch (e) { console.warn('Could not load remote settings', e); }
+  } catch (e) {
+    console.warn('Could not load remote settings', e);
+    if (!bulkLoaded) document.getElementById('bulk-error').textContent = 'Could not load bulk discounts. Check the connection and open Settings again.';
+  }
+  updateBulkUi();
+}
+
+function bulkField(cls, value, prefix, suffix, label) {
+  const wrap = document.createElement('label');
+  wrap.className = 'bulk-field';
+  if (prefix) wrap.append(Object.assign(document.createElement('span'), { textContent: prefix }));
+  const input = document.createElement('input');
+  Object.assign(input, { type: 'number', className: cls, value: value ?? '', min: cls === 'bulk-min' ? '2' : '0', step: cls === 'bulk-min' ? '1' : '0.5' });
+  input.placeholder = cls === 'bulk-min' ? '100' : '—';
+  input.setAttribute('aria-label', label);
+  input.addEventListener('input', updateBulkUi);
+  wrap.append(input);
+  if (suffix) wrap.append(Object.assign(document.createElement('span'), { textContent: suffix }));
+  return wrap;
+}
+
+function bulkRow({ minPages = '', bw = '', color = '' } = {}) {
+  const row = document.createElement('div');
+  row.className = 'bulk-row';
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'icon-btn';
+  remove.title = remove.ariaLabel = 'Remove this discount';
+  remove.innerHTML = '<svg class="icon"><use href="#i-x"/></svg>';
+  remove.onclick = () => { row.remove(); updateBulkUi(); };
+  row.append(
+    bulkField('bulk-min', minPages, '', 'pages +', 'Discount starts from this many pages'),
+    bulkField('bulk-bw', bw, '₹', '/ page', 'Black and white bulk price per page'),
+    bulkField('bulk-color', color, '₹', '/ page', 'Colour bulk price per page'),
+    remove,
+  );
+  return row;
+}
+
+function renderBulkRows(rows) {
+  document.getElementById('bulk-rows').replaceChildren(...rows.map(bulkRow));
+}
+
+function addBulkRow() {
+  const rows = readBulkRows();
+  if (rows.length >= MAX_BULK) return;
+  const last = Math.max(0, ...rows.map(r => r.minPages || 0));
+  const row = bulkRow({ minPages: last ? last + 100 : 100 });
+  document.getElementById('bulk-rows').append(row);
+  updateBulkUi();
+  row.querySelector('.bulk-bw').focus();
+}
+
+function readBulkRows() {
+  const num = value => value === '' ? null : Number(value);
+  return [...document.querySelectorAll('#bulk-rows .bulk-row')].map(row => ({
+    row,
+    minPages: num(row.querySelector('.bulk-min').value),
+    bw: num(row.querySelector('.bulk-bw').value),
+    color: num(row.querySelector('.bulk-color').value),
+  }));
+}
+
+function basePrices() {
+  return {
+    bw: parseFloat(document.getElementById('price-bw').value) || 0,
+    color: parseFloat(document.getElementById('price-color').value) || 0,
+  };
+}
+
+// Same rules the server applies (src/lib/print-pricing.ts parseBulkTiers).
+function bulkProblem(rows, base) {
+  const seen = new Set();
+  for (const r of rows) {
+    if (!Number.isInteger(r.minPages) || r.minPages < 2 || r.minPages > 100000) return { row: r.row, cls: 'bulk-min', text: 'Bulk discounts start from 2 pages or more (whole numbers).' };
+    if (seen.has(r.minPages)) return { row: r.row, cls: 'bulk-min', text: `There are two discounts from ${r.minPages} pages.` };
+    seen.add(r.minPages);
+    if (r.bw === null && r.color === null) return { row: r.row, cls: 'bulk-bw', text: `Enter a price for the discount from ${r.minPages} pages, or remove it.` };
+    for (const [key, label] of [['bw', 'Black & white'], ['color', 'Colour']]) {
+      const price = r[key];
+      if (price === null) continue;
+      if (!(price > 0)) return { row: r.row, cls: 'bulk-' + key, text: `${label} bulk price must be more than ₹0.` };
+      if (price >= base[key]) return { row: r.row, cls: 'bulk-' + key, text: `${label} price from ${r.minPages} pages must be less than the normal ₹${base[key]}/page.` };
+    }
+  }
+  return null;
+}
+
+function updateBulkUi() {
+  const rows = readBulkRows();
+  document.getElementById('bulk-table').hidden = rows.length === 0;
+  document.getElementById('bulk-empty').hidden = rows.length > 0;
+  document.getElementById('btn-add-bulk').disabled = rows.length >= MAX_BULK;
+  document.querySelectorAll('#bulk-rows .bulk-field.invalid').forEach(f => f.classList.remove('invalid'));
+  const base = basePrices();
+  const problem = bulkLoaded ? bulkProblem(rows, base) : null;
+  if (problem) problem.row.querySelector('.' + problem.cls).parentElement.classList.add('invalid');
+  if (bulkLoaded) document.getElementById('bulk-error').textContent = problem ? problem.text : '';
+  const example = document.getElementById('bulk-example');
+  const first = !problem && rows.find(r => r.bw !== null) ;
+  if (first) {
+    const pages = first.minPages + Math.round(first.minPages / 2);
+    const fmt = n => '₹' + (Math.round(n * 100) / 100).toLocaleString('en-IN');
+    example.innerHTML = `${pages} B&amp;W pages: <b>${fmt(pages * first.bw)}</b> instead of ${fmt(pages * base.bw)}`;
+  } else example.textContent = rows.length >= MAX_BULK ? `Up to ${MAX_BULK} discounts.` : '';
 }
 
 async function saveLocalSettings() {
@@ -2223,7 +2649,7 @@ async function saveLocalSettings() {
   flashSaved('local-save-status', 'Saved');
 }
 
-async function saveRemoteSettings() {
+async function saveRemoteSettings(source) {
   const bwVal = parseFloat(document.getElementById('price-bw').value) || 0;
   const colorVal = parseFloat(document.getElementById('price-color').value) || 0;
   const simToggle = document.getElementById('toggle-simulation');
@@ -2236,9 +2662,27 @@ async function saveRemoteSettings() {
   if (simToggle && document.getElementById('sim-mode-row').style.display !== 'none') {
     remote.simulationEnabled = simToggle.checked;
   }
-  await window.api.saveSettings({ remote });
+  // Bulk discounts go with every save once loaded and valid. An unfinished edit is left out
+  // (the saved discounts stay) unless the owner pressed Save discounts.
+  if (bulkLoaded) {
+    const rows = readBulkRows();
+    const problem = bulkProblem(rows, { bw: bwVal, color: colorVal });
+    if (problem && source === 'bulk') { updateBulkUi(); problem.row.querySelector('.' + problem.cls).focus(); return; }
+    if (!problem) remote.bulkTiers = rows.map(({ minPages, bw, color }) => ({ minPages, bw, color }));
+  }
+  let result;
+  try { result = await window.api.saveSettings({ remote }); } catch (e) { result = { error: e.message }; }
+  if (!result || result.error || result.success === false) {
+    const text = result?.error || 'Could not save. Check the connection and try again.';
+    if (source === 'bulk') document.getElementById('bulk-error').textContent = text;
+    showToast(text, false);
+    return;
+  }
   document.getElementById('bw-current-price').textContent = `Current: ₹${bwVal}/page`;
   document.getElementById('color-current-price').textContent = `Current: ₹${colorVal}/page`;
+  if (remote.bulkTiers) flashSaved('bulk-save-status', 'Saved · live for customers');
+  // Re-read what the server stored (it drops discounts a new normal price has overtaken).
+  void loadRemoteSettings();
   const btn = document.getElementById('btn-save-remote');
   btn.textContent = 'Saved';
   setTimeout(() => btn.textContent = 'Save pricing', 2000);
@@ -2259,13 +2703,12 @@ function setTheme(dark, save = false) {
   }
 }
 
-let savedHintTimer = null;
 function flashSaved(id, text) {
   const el = document.getElementById(id);
   if (!el) return;
   el.textContent = text;
-  clearTimeout(savedHintTimer);
-  savedHintTimer = setTimeout(() => { el.textContent = ''; }, 2000);
+  clearTimeout(el.savedHintTimer);
+  el.savedHintTimer = setTimeout(() => { el.textContent = ''; }, 2000);
 }
 
 function emptyState(icon, html, tone = '') {
@@ -2625,7 +3068,9 @@ async function init() {
     setTrialResume(auth.canResumeTrial);
     document.getElementById('onb-test-badge').hidden = !auth.testBuild;
     document.getElementById('main-app').style.display = 'none';
-    showOnboarding('welcome');
+    const startAt = window.location.hash === '#register' ? 'register' : 'welcome';
+    if (startAt === 'register') history.replaceState(null, '', window.location.pathname);
+    showOnboarding(startAt);
     return;
   }
 

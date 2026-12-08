@@ -3,7 +3,7 @@
  * The renderer calls window.api.xxx() → preload → ipcMain here.
  */
 
-const { app, shell, dialog, nativeTheme } = require('electron');
+const { app, shell, dialog, nativeTheme, safeStorage } = require('electron');
 const path = require('path');
 const fs   = require('fs');
 const os   = require('os');
@@ -14,6 +14,8 @@ const { getPrinterSnapshot } = require('./windows-printer');
 const { describePrinter } = require('./printer-health');
 const QRCode = require('qrcode');
 const { credentialsFileName, credentialsText, saveCredentialsFile } = require('./credentials-file');
+const { createSavedLogin } = require('./saved-login');
+const { openPlanCheckout } = require('./plan-checkout');
 
 const shopUrlFor = slug => `https://www.scanitprintit.in/s/${encodeURIComponent(slug)}`;
 
@@ -46,12 +48,15 @@ module.exports = {
     });
     // A new trial's Shop ID and password, kept in memory only until onboarding finishes.
     let trialLogin = null;
+    // The owner's login, encrypted on this PC so a plan can be bought after signing out.
+    const savedLogin = createSavedLogin(store, safeStorage);
     const downloadsDir = () => { try { return app.getPath('downloads'); } catch { return path.join(os.homedir(), 'Downloads'); } };
     ipcMain.handle('auth:trial', async (_, details) => {
       const result = await agent.startTrial(details);
       const password = typeof details?.password === 'string' ? details.password : '';
       if (!result.success || !result.loginShopId || !password || details?.resume) return result;
       trialLogin = { shopName: result.shop?.name || '', shopId: result.loginShopId, password };
+      savedLogin.save(trialLogin);
       // Save a copy to Downloads straight away so the owner cannot lose it. A failed save never fails the trial.
       try {
         const savedTo = await saveCredentialsFile(downloadsDir(), trialLogin);
@@ -61,14 +66,15 @@ module.exports = {
       }
     });
     ipcMain.handle('credentials:saveAs', async () => {
-      if (!trialLogin) return { success: false, error: 'Your login is no longer on this screen. Use the file saved in Downloads.' };
+      const login = trialLogin || savedLogin.read();
+      if (!login) return { success: false, error: 'Your login is no longer on this screen. Use the file saved in Downloads.' };
       try {
         const { filePath } = await dialog.showSaveDialog(mainWindow, {
-          defaultPath: path.join(downloadsDir(), credentialsFileName(trialLogin.shopId)),
+          defaultPath: path.join(downloadsDir(), credentialsFileName(login.shopId)),
           filters: [{ name: 'Text file', extensions: ['txt'] }],
         });
         if (!filePath) return { success: false, cancelled: true };
-        await fs.promises.writeFile(filePath, credentialsText(trialLogin), 'utf8');
+        await fs.promises.writeFile(filePath, credentialsText(login), 'utf8');
         shell.showItemInFolder(filePath);
         return { success: true, filePath };
       } catch {
@@ -81,7 +87,71 @@ module.exports = {
       shell.showItemInFolder(filePath);
       return { success: true };
     });
-    ipcMain.handle('auth:signIn', (_, details) => agent.signIn(details));
+    ipcMain.handle('auth:signIn', async (_, details) => {
+      const result = await agent.signIn(details);
+      if (result.success) {
+        savedLogin.save({ shopId: String(details?.shopId || '').trim(), shopName: result.shop?.name, password: details?.password });
+      }
+      return result;
+    });
+    // The saved login: the renderer sees the Shop ID only, except on the screen after a payment.
+    ipcMain.handle('login:saved', () => savedLogin.peek());
+    ipcMain.handle('login:useSaved', async (_, options) => {
+      const login = savedLogin.read();
+      if (!login) return { success: false, error: 'The saved login could not be read on this PC. Enter your Shop ID and password.' };
+      return agent.signIn({ ...login, replaceDeviceId: options?.replaceDeviceId });
+    });
+    // PCs signed in with this Shop ID (up to three), and which orders this PC prints.
+    ipcMain.handle('devices:list', () => agent.listDevices());
+    ipcMain.handle('devices:printModes', () => agent.getPrintModes());
+    ipcMain.handle('devices:setPrintModes', (_, modes) => agent.setPrintModes(modes));
+    ipcMain.handle('devices:remove', (_, id) => agent.removeDevice(id));
+    ipcMain.handle('login:forget', () => { savedLogin.forget(); return { success: true }; });
+
+    // ── Plans ─────────────────────────────────────────────────────────────────
+    // Buys a plan for the shop this PC is signed in to, or for the saved login (signing in first).
+    let planPayment = null;
+    ipcMain.handle('plan:buy', async (_, plan) => {
+      if (planPayment) return { success: false, error: 'The payment window is already open.' };
+      planPayment = (async () => {
+        let signedIn = false;
+        if (!store.get('token')) {
+          const login = savedLogin.read();
+          if (!login) return { success: false, needsLogin: true };
+          const result = await agent.signIn(login);
+          if (!result.success) return { success: false, needsLogin: true, error: result.error };
+          signedIn = true;
+        }
+        const checkout = await agent.startPlanCheckout(plan);
+        if (!checkout.success) return { ...checkout, signedIn };
+        const checkStatus = () => agent.planPaymentStatus(checkout.orderId);
+        const outcome = checkout.paid
+          ? { paid: true, ...(await checkStatus().catch(() => ({}))) }
+          : await openPlanCheckout({
+            parent: mainWindow,
+            url: `${agent.webBase()}/pay/plan#${new URLSearchParams({ session: checkout.paymentSessionId, env: checkout.environment || 'SANDBOX' })}`,
+            donePath: '/pay/plan/done',
+            checkStatus,
+          });
+        if (outcome.paid) {
+          const login = trialLogin || savedLogin.read();
+          return {
+            success: true, signedIn, plan: outcome.plan || plan, nextDueAt: outcome.nextDueAt || null,
+            login: login ? { shopId: login.shopId, shopName: login.shopName, password: login.password } : null,
+          };
+        }
+        if (outcome.pending) return { success: false, pending: true, signedIn, orderId: checkout.orderId };
+        if (outcome.cancelled) return { success: false, cancelled: true, signedIn };
+        return { success: false, signedIn, error: outcome.error || 'The payment did not finish. Please try again.' };
+      })();
+      try { return await planPayment; }
+      catch { return { success: false, error: 'Could not finish the payment. If money left your account, message us on WhatsApp.' }; }
+      finally { planPayment = null; }
+    });
+    ipcMain.handle('plan:check', async (_, orderId) => {
+      try { return await agent.planPaymentStatus(String(orderId || '')); }
+      catch (error) { return { status: 'UNKNOWN', error: error.message }; }
+    });
     ipcMain.handle('onboarding:complete', () => { trialLogin = null; store.set('onboardingDone', true); return { success: true }; });
     ipcMain.handle('trial:plans', () => shell.openExternal('https://www.scanitprintit.in/pricing'));
     ipcMain.handle('trial:terms', () => shell.openExternal('https://www.scanitprintit.in/terms'));
@@ -92,12 +162,6 @@ module.exports = {
       return result;
     });
 
-    // PCs signed in with this Shop ID (up to three), and which orders this PC prints.
-    ipcMain.handle('devices:list', () => agent.listDevices());
-    ipcMain.handle('devices:printModes', () => agent.getPrintModes());
-    ipcMain.handle('devices:setPrintModes', (_, modes) => agent.setPrintModes(modes));
-    ipcMain.handle('devices:remove', (_, id) => agent.removeDevice(id));
-
     ipcMain.handle('auth:getState', () => {
       // Installs that were already paired before onboarding existed skip it.
       if (store.get('token') && store.get('onboardingDone') === undefined) store.set('onboardingDone', true);
@@ -105,6 +169,7 @@ module.exports = {
         paired: !!store.get('token'),
         onboardingPending: !!store.get('token') && store.get('onboardingDone') === false,
         canResumeTrial: !!store.get('trialActivationKey'),
+        savedLogin: savedLogin.peek(),
         diagnosticsOnly: agent.isDiagnosticsOnly(),
         testBuild: agent.isTestBuild?.() === true,
         storePackage,

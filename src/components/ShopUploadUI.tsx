@@ -6,6 +6,7 @@ import { put } from '@vercel/blob/client';
 import { ArrowRight, Check, File, FileImage, LoaderCircle, LockKeyhole, Minus, Plus, Printer, Upload, X } from 'lucide-react';
 import { CustomerPrintFrame, rupees } from './CustomerPrintFrame';
 import { officeFileExtension, printFileAccept, validatePrintFile } from '@/lib/print-formats';
+import { basePrice, bulkRates } from '@/lib/print-pricing';
 import type { ShopPrintInfo } from '@/lib/shop-print-info';
 import styles from './customer-print.module.css';
 
@@ -84,9 +85,11 @@ export default function ShopUploadUI({ shop }: { shop: ShopPrintInfo }) {
   const trialPrint = trial === 'active' || trial === 'expired';
   const submitLabel = trialPrint ? 'Print for free' : 'Review & pay';
 
-  function price(printMode: 'BW' | 'COLOR') {
-    const tier = shop.pricingTiers.find(t => t.mode === printMode) || shop.pricingTiers[0];
-    return tier?.pricePerPage || 5;
+  const price = (printMode: 'BW' | 'COLOR') => basePrice(shop.pricingTiers, printMode);
+  // Bulk rates for a mode, e.g. "₹1.50 from 100 pages, ₹1.00 from 500 pages".
+  function bulkOffer(printMode: 'BW' | 'COLOR') {
+    return bulkRates(shop.pricingTiers, printMode)
+      .map(rate => `${rupees.format(rate.pricePerPage)} from ${rate.minPages} pages`).join(', ');
   }
 
   function addFiles(list: FileList) {
@@ -230,9 +233,9 @@ export default function ShopUploadUI({ shop }: { shop: ShopPrintInfo }) {
             <legend>Colour</legend>
             <div>
               <label><input type="radio" name="mode" checked={mode === 'BW'} onChange={() => { orderId.current = null; setMode('BW'); }} />
-                <span>Black & white{!trialPrint && <small>{rupees.format(price('BW'))} / page</small>}</span></label>
+                <span>Black & white{!trialPrint && <small>{rupees.format(price('BW'))} / page{bulkOffer('BW') && <><br /><span className={styles.bulkNote}>{bulkOffer('BW')}</span></>}</small>}</span></label>
               <label><input type="radio" name="mode" checked={mode === 'COLOR'} onChange={() => { orderId.current = null; setMode('COLOR'); }} />
-                <span>Colour{!trialPrint && <small>{rupees.format(price('COLOR'))} / page</small>}</span></label>
+                <span>Colour{!trialPrint && <small>{rupees.format(price('COLOR'))} / page{bulkOffer('COLOR') && <><br /><span className={styles.bulkNote}>{bulkOffer('COLOR')}</span></>}</small>}</span></label>
             </div>
           </fieldset>
           <fieldset className={styles.options} disabled={busy || !open}>
@@ -258,7 +261,7 @@ export default function ShopUploadUI({ shop }: { shop: ShopPrintInfo }) {
       <div className={styles.actionBar}>
         <div aria-live="polite">
           <strong>{activity?.label || (files.length ? count : 'Choose files to continue')}</strong>
-          <small>{activity ? 'Keep this page open' : trialPrint ? 'For testing only' : `${rupees.format(selectedPrice)} per page · Total shown at review`}</small>
+          <small>{activity ? 'Keep this page open' : trialPrint ? 'For testing only' : `${rupees.format(selectedPrice)} per page${bulkOffer(mode) ? ` · ${bulkOffer(mode)}` : ''} · Total shown at review`}</small>
         </div>
         <div className={styles.actionButtons}>
           {busy && <button className={styles.textButton} type="button" onClick={() => active.current?.abort()}>Stop</button>}

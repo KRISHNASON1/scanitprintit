@@ -1,3 +1,4 @@
+import type { PriceTier } from './print-pricing';
 import { shopAcceptsOrders, trialState } from './shop-trial';
 
 type PrintShopRecord = {
@@ -5,7 +6,7 @@ type PrintShopRecord = {
   name: string;
   status: string;
   trial: { endsAt: Date; convertedAt: Date | null } | null;
-  pricingTiers: { mode: string; pricePerPage: number }[];
+  pricingTiers: PriceTier[];
 };
 
 export function shopPrintInfo(shop: PrintShopRecord, now = new Date()) {

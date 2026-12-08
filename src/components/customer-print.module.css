@@ -192,6 +192,8 @@
 .summary > div { min-height: 35px; font-size: .88rem; }
 .summary dt, .total span { color: var(--muted); }
 .summary dd { margin: 0; font-weight: 680; text-align: right; }
+.summary > .bulkApplied dt, .summary > .bulkApplied dd { color: var(--green-ink); }
+.bulkNote { display: inline-block; margin-top: 2px; color: var(--green-ink); font-weight: 680; }
 .fileDetails { margin-top: 12px; border-top: 1px dashed var(--border-strong); padding-top: 12px; }
 .fileDetails summary { font-size: .84rem; font-weight: 680; cursor: pointer; color: var(--deep); }
 .fileDetails ul { margin-top: 5px; }

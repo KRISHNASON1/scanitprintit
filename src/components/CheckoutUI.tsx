@@ -66,7 +66,7 @@ export type PrintOrderView = {
   paymentPauseReason?: string;
   pageCount: number;
   totalAmount: number;
-  settings: { mode?: string; sides?: string; copies?: number } | null;
+  settings: { mode?: string; sides?: string; copies?: number; pricePerPage?: number; basePricePerPage?: number; bulkFromPages?: number } | null;
 };
 
 export default function CheckoutUI({ order }: { order: PrintOrderView }) {
@@ -179,6 +179,14 @@ export default function CheckoutUI({ order }: { order: PrintOrderView }) {
         <div><dt>Paper sides</dt><dd>{order.settings?.sides === 'DOUBLE' ? 'Double-sided' : 'Single-sided'}</dd></div>
         <div><dt>Copies</dt><dd>{order.settings?.copies ?? 1}</dd></div>
         <div><dt>Printed pages</dt><dd>{order.pageCount}</dd></div>
+        {!order.trialPrint && typeof order.settings?.pricePerPage === 'number' && (
+          <div><dt>Price per page</dt><dd>{rupees.format(order.settings.pricePerPage)}</dd></div>
+        )}
+        {!order.trialPrint && order.settings?.bulkFromPages && order.settings.basePricePerPage && order.settings.pricePerPage !== undefined && (
+          <div className={styles.bulkApplied}><dt>Bulk discount</dt><dd>
+            {order.settings.bulkFromPages}+ pages · you save {rupees.format((order.settings.basePricePerPage - order.settings.pricePerPage) * order.pageCount)}
+          </dd></div>
+        )}
       </dl>
       {order.files.length > 0 && (
         <details className={styles.fileDetails} open={isPayable || undefined}>

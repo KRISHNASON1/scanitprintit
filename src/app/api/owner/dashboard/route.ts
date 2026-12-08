@@ -12,7 +12,7 @@ async function getAgentAndShop(req: NextRequest) {
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   return prisma.agent.findFirst({
     where: { tokenHash },
-    include: { shop: { include: { pricingTiers: true, trial: { select: trialAccessSelect } } } },
+    include: { shop: { include: { pricingTiers: { orderBy: { minPages: 'asc' } }, trial: { select: trialAccessSelect } } } },
   });
 }
 
@@ -69,6 +69,10 @@ export async function GET(req: NextRequest) {
       agent: { status: 'ONLINE', lastSeenAt: now },
       // printLimit is null for trials started under the earlier unlimited offer.
       trial: trial ? { ...trial, serverTime: +now, printLimit: trialPrintLimit(trial), printsUsed } : null,
+      // The paid plan once the trial has ended in a purchase (or for shops that never had a trial).
+      plan: agent.shop.billingPlan && (!trial || trial.convertedAt)
+        ? { plan: agent.shop.billingPlan, nextDueAt: agent.shop.billingDueAt }
+        : null,
       settings: {
         autoPrintEnabled:  agent.shop.autoPrintEnabled,
         simulationEnabled: agent.shop.simulationEnabled,
