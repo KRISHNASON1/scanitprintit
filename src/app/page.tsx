@@ -29,11 +29,18 @@ export default function LandingPage() {
           <p className={styles.pill}>Built for Indian copy shops & cyber cafes</p>
           <h1>Print shop automation.<br /><em>Your printer,</em><br />less busywork.</h1>
           <p className={styles.lead}>ScanItPrintIt is print shop automation software for India. Customers scan your QR, upload documents and pay online. Your Windows PC receives the job, ready for automatic printing or your approval.</p>
+          <a className={styles.storeCard} href={DOWNLOAD_URL}>
+            <span className={styles.storeLogo} aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="1" y="1" width="10.5" height="10.5" fill="#f25022" /><rect x="12.5" y="1" width="10.5" height="10.5" fill="#7fba00" /><rect x="1" y="12.5" width="10.5" height="10.5" fill="#00a4ef" /><rect x="12.5" y="12.5" width="10.5" height="10.5" fill="#ffb900" /></svg></span>
+            <span className={styles.storeText}>
+              <span className={styles.storeBadge}>New</span>
+              <strong>Now available on Microsoft Store</strong>
+              <span>Official ScanItPrintIt agent, signed and checked by Microsoft</span>
+            </span>
+            <span className={styles.storeButton}>Download <span aria-hidden="true">›</span></span>
+          </a>
           <div className={styles.actions}>
-            <a className={styles.button} href={DOWNLOAD_URL}>Get it from Microsoft Store <span aria-hidden="true">↗</span></a>
             <DocumentLink className={styles.buttonSecondary} href="/setup">See the setup guide</DocumentLink>
           </div>
-          <p className={styles.microcopy}><a className={styles.textLink} href="/download/windows/dev">Download Windows installer (.exe)</a></p>
           <p className={styles.microcopy}>Free for 24 hours with unlimited prints. Scan, upload and test printing without payments.</p>
           <div className={styles.proof}><span>No customer app</span><span>Your own print prices</span><span>₹300/month · no GST charged</span></div>
         </div>
