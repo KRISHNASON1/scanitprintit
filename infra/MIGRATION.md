@@ -17,6 +17,11 @@ Set the Cashfree server credentials and production mode on the Worker after merc
 
 Before the trial payout release, apply `scripts/sql/trial-payout-details.sql` as the database owner and add `TRIAL_PAYOUT_KEY` as a Worker secret. Use a separate key in each environment. Preserve the key across future deployments to keep existing payout details readable.
 
+Before publishing the Salesmen tab and `/sales`, apply `scripts/sql/salesmen.sql` followed by `scripts/sql/sales-login.sql` as the database owner. These add four tables without rewriting shop or billing records. Sales logins use the existing `AgentLoginAttempt` table from `scripts/sql/trial-contact.sql` and start disabled until an admin creates credentials. The tab counts shops with an active paid subscription and records one commission per shop after a manual transfer.
+
+Before deploying generated sales logins, rerun `scripts/sql/sales-login.sql` to add the nullable encrypted password column. Set `SALES_CREDENTIALS_KEY` on the server to a dedicated 32-byte random key encoded as 64 hex characters. For the Worker, pipe `openssl rand -hex 32` to `npx wrangler secret put SALES_CREDENTIALS_KEY` when provisioning the key for the first time. Keep the same key across releases. Losing or replacing it requires generating new passwords for accounts whose credentials you need to reveal again. Existing hash-only accounts can still sign in and gain TXT download after an admin generates a replacement password.
+
+
 ## Cloudflare staging
 
 1. Sign in with Wrangler and verify the account. Create a private staging bucket. Keep public access disabled and restrict the S3 credentials to this bucket. Apply `infra/r2-cors.json` with the exact staging origin added and set a one-day expiry rule for the `print-jobs/` prefix. That rule covers abandoned uploads. The app deletes completed print files directly.

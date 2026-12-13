@@ -23,12 +23,13 @@ export function parseDevice(body: { deviceId?: unknown; deviceName?: unknown } |
   };
 }
 
-/** Which order types a PC prints. Anything unrecognised means both. */
+/** Normalize a supported set of print modes, or reject the entire selection. */
 export function parsePrintModes(value: unknown): PrintMode[] | null {
   const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : null;
-  if (!list) return null;
-  const modes = ALL_MODES.filter(mode => list.some(item => String(item).trim().toUpperCase() === mode));
-  return modes.length ? modes : null;
+  if (!list?.length) return null;
+  const requested = list.map(item => typeof item === 'string' ? item.trim().toUpperCase() : '');
+  if (requested.some(item => !ALL_MODES.some(mode => mode === item))) return null;
+  return ALL_MODES.filter(mode => requested.includes(mode));
 }
 
 /** The print type of an order. Orders saved without one are black & white. */

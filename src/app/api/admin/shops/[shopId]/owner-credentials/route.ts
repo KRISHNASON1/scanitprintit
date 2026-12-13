@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { getPlatformAdmin } from '@/lib/admin-session';
+import { adminOwnerPasswordError } from '@/lib/admin-form-validation';
 import { hashPassword } from '@/lib/passwords';
 import { prisma } from '@/lib/prisma';
 import { createShopOwner, generateShopPassword } from '@/lib/shop-owner';
@@ -18,6 +19,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
     }
     const body: { action?: unknown; password?: unknown } | null = await request.json().catch(() => null);
     if (body?.action !== 'create' && body?.action !== 'reset') return reply({ error: 'Choose a login action.' }, 400);
+    const password = body.password === undefined ? generateShopPassword() : body.password;
+    const passwordError = adminOwnerPasswordError(password);
+    if (typeof password !== 'string' || passwordError) return reply({ error: passwordError }, 400);
     const { shopId } = await params;
     const shop = await prisma.shop.findUnique({ where: { id: shopId }, select: {
       slug: true, user: { select: { id: true, username: true, role: true, updatedAt: true } },
@@ -27,10 +31,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
     if (owner && owner.role !== 'SHOP_OWNER') return reply({ error: 'This account cannot be managed as a shop owner.' }, 409);
     if ((body.action === 'reset') !== !!owner) return reply({ error: 'The owner login changed. Refresh and try again.' }, 409);
 
-    const password = body.password === undefined ? generateShopPassword() : body.password;
-    if (typeof password !== 'string' || password.trim().length < 8 || Buffer.byteLength(password) > 72) {
-      return reply({ error: 'Use a password of at least 8 characters and at most 72 bytes.' }, 400);
-    }
     const hash = await hashPassword(password);
     if (owner) {
       const changed = await prisma.user.updateMany({

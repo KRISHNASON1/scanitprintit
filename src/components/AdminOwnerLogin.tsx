@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
+import { adminOwnerPasswordError } from '@/lib/admin-form-validation';
 import styles from './admin-finance.module.css';
 import AdminLoginDetails, { type ShopCredentials } from './AdminLoginDetails';
 
@@ -32,6 +33,7 @@ export default function AdminOwnerLogin({ shopId, username }: { shopId: string; 
       setSavedUsername(result.username);
       setCredentials({ username: result.username, password: result.password });
       router.refresh();
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update the owner login.');
     } finally {
@@ -40,13 +42,16 @@ export default function AdminOwnerLogin({ shopId, username }: { shopId: string; 
     }
   }
 
-  function setPassword(event: FormEvent<HTMLFormElement>) {
+  async function setPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const password = new FormData(form).get('password');
-    if (typeof password !== 'string') return;
-    form.reset();
-    void issue(password);
+    const problem = adminOwnerPasswordError(password);
+    if (typeof password !== 'string' || problem) {
+      setError(problem ?? 'Enter an owner password.');
+      return;
+    }
+    if (await issue(password)) form.reset();
   }
 
   return <section id="owner-login" className={styles.details} aria-labelledby="owner-login-heading">

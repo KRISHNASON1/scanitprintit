@@ -14,6 +14,16 @@ export function AdminServiceWorker() {
   return null;
 }
 
+export function AdminHashScroll() {
+  useEffect(() => {
+    // Next can handle the fragment while the loading UI is still mounted.
+    // Give the real target a chance to scroll once it appears.
+    if (!window.location.hash || window.scrollY !== 0) return;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, []);
+  return null;
+}
+
 export function AdminAppActions() {
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');

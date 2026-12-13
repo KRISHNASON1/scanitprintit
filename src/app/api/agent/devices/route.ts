@@ -26,6 +26,11 @@ export async function PATCH(request: Request) {
   const agent = await getAuthenticatedAgent(request);
   if (!agent) return unauthorized();
   const body: { printModes?: unknown; deviceName?: unknown } | null = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      (body.printModes === undefined && body.deviceName === undefined) ||
+      (body.deviceName !== undefined && (typeof body.deviceName !== 'string' || !body.deviceName.trim()))) {
+    return NextResponse.json({ error: 'Choose a print mode or enter a device name.' }, { status: 400 });
+  }
   const printModes = body?.printModes === undefined ? undefined : parsePrintModes(body.printModes);
   if (printModes === null) return NextResponse.json({ error: 'Choose black & white, colour, or both.' }, { status: 400 });
   const { deviceName } = parseDevice(body);
@@ -44,7 +49,8 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   const agent = await getAuthenticatedAgent(request);
   if (!agent) return unauthorized();
-  const id = new URL(request.url).searchParams.get('id') || agent.id;
+  const id = new URL(request.url).searchParams.get('id') ?? agent.id;
+  if (!id.trim()) return NextResponse.json({ error: 'Choose a PC to sign out.' }, { status: 400 });
   const removed = await prisma.agent.deleteMany({ where: { id, shopId: agent.shopId } });
   if (!removed.count) return NextResponse.json({ error: 'That PC is no longer signed in.' }, { status: 404 });
   if (id === agent.id) return NextResponse.json({ success: true, devices: [] }, { headers: noStore });

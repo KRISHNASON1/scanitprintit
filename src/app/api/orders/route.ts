@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { readPrintUpload, type PreparedPrint } from '@/lib/print-upload-ticket';
 import { priceFor } from '@/lib/print-pricing';
-import { shopAcceptsOrders, shopOrderAccessSelect, shopOrderClosedMessage, trialPrintLimit, trialPrintsUsed, trialState } from '@/lib/shop-trial';
+import { shopAcceptsOrders, shopOrderAccessSelect, shopOrderClosedMessage, trialState } from '@/lib/shop-trial';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
@@ -68,26 +68,11 @@ export async function POST(request: Request) {
         expiresAt: new Date(file.expiresAt),
       })) },
     } satisfies Prisma.OrderUncheckedCreateInput;
-    const printLimit = trialPrint && shop.trial ? trialPrintLimit(shop.trial) : null;
-
-    const created = await (printLimit === null
-      ? prisma.order.create({ data }).then(order => ({ order }))
-      : prisma.$transaction(async tx => {
-        // Serialize trial orders per shop so concurrent uploads cannot exceed the page limit.
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${shopId}, 0))::text`;
-        const used = await trialPrintsUsed(shopId, tx);
-        if (used + pageCount > printLimit) return { used };
-        return { order: await tx.order.create({ data }) };
-      })
-    ).catch(async (cause: unknown) => {
+    const created = await prisma.order.create({ data }).catch(async (cause: unknown) => {
       if (!cause || typeof cause !== 'object' || !('code' in cause) || cause.code !== 'P2002') throw cause;
-      return { order: await findPrevious() };
+      return findPrevious();
     });
-
-    if ('used' in created && created.used !== undefined) {
-      return error(`Free trial print limit reached (${Math.min(created.used, printLimit!)} of ${printLimit} prints used).`, 409);
-    }
-    return created.order ? respond(created.order) : error('These files were already used in another order. Add them again to start a new one.', 409);
+    return created ? respond(created) : error('These files were already used in another order. Add them again to start a new one.', 409);
   } catch (cause) {
     console.error('Order creation failed', { errorType: cause instanceof Error ? cause.name : undefined });
     return error('The order could not be created. Please try again.', 500);

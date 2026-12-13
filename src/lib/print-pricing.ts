@@ -49,6 +49,15 @@ export function totalFor(tiers: readonly PriceTier[], mode: PrintMode, pages: nu
   return Math.round(pages * priceFor(tiers, mode, pages).pricePerPage * 100) / 100;
 }
 
+/** A price expressed in rupees, with up to two decimal places. */
+export function parsePagePrice(input: unknown): number | null {
+  if (typeof input !== 'number' && typeof input !== 'string') return null;
+  const text = String(input).trim();
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(text)) return null;
+  const price = Number(text);
+  return Number.isSafeInteger(Math.round(price * 100)) ? price : null;
+}
+
 /**
  * Checks bulk rates sent from the shop's settings: [{ minPages, bw, color }].
  * A blank price means no bulk rate for that mode. Returns tier rows or an error message.
@@ -60,7 +69,8 @@ export function parseBulkTiers(input: unknown, base: Record<PrintMode, number>):
   const tiers: { mode: PrintMode; minPages: number; pricePerPage: number }[] = [];
   const seen = new Set<number>();
   for (const row of input) {
-    const minPages = Number(row?.minPages);
+    const rawPages = row?.minPages;
+    const minPages = typeof rawPages === 'number' || (typeof rawPages === 'string' && /^\d+$/.test(rawPages)) ? Number(rawPages) : NaN;
     if (!Number.isSafeInteger(minPages) || minPages < 2 || minPages > 100_000) {
       return { error: 'Bulk rates start from 2 pages or more (whole numbers).' };
     }
@@ -70,10 +80,10 @@ export function parseBulkTiers(input: unknown, base: Record<PrintMode, number>):
     for (const [mode, key, label] of [['BW', 'bw', 'Black & white'], ['COLOR', 'color', 'Colour']] as const) {
       const raw = row?.[key];
       if (raw === null || raw === undefined || raw === '') continue;
-      const price = Number(raw);
-      if (!Number.isFinite(price) || price <= 0) return { error: `${label} bulk rate must be more than ₹0.` };
+      const price = parsePagePrice(raw);
+      if (price === null || price <= 0) return { error: `${label} bulk rate must be positive with at most two decimal places.` };
       if (price >= base[mode]) return { error: `${label} bulk rate from ${minPages} pages must be less than the normal ₹${base[mode]}/page.` };
-      tiers.push({ mode, minPages, pricePerPage: Math.round(price * 100) / 100 });
+      tiers.push({ mode, minPages, pricePerPage: price });
       priced = true;
     }
     if (!priced) return { error: `Enter a price for the bulk rate from ${minPages} pages, or remove it.` };

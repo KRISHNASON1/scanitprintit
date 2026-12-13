@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
-import { basePrice, parseBulkTiers } from '@/lib/print-pricing';
+import { basePrice, parseBulkTiers, parsePagePrice } from '@/lib/print-pricing';
 
 async function getAgentAndShop(req: NextRequest) {
   const authHeader = req.headers.get('authorization');
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       autoPrintEnabled:  shop.autoPrintEnabled,
-      simulationEnabled: shop.simulationEnabled,
+      ...(shop.isTestShop ? { simulationEnabled: shop.simulationEnabled } : {}),
       pricingTiers:      shop.pricingTiers,
     });
   } catch (error) {
@@ -46,58 +46,63 @@ export async function PATCH(req: NextRequest) {
     const agent = await getAgentAndShop(req);
     if (!agent) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
+    const keys = ['autoPrintEnabled', 'simulationEnabled', 'bwPricePerPage', 'colorPricePerPage', 'bulkTiers'];
+    if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.keys(body).length ||
+        Object.keys(body).some(key => !keys.includes(key))) return bad('Choose a valid setting to update.');
     const shopId = agent.shopId;
-
-    const updateData: any = {};
-    if (body.autoPrintEnabled !== undefined) updateData.autoPrintEnabled = body.autoPrintEnabled;
-
-    // Only test shops can toggle simulation
-    if (agent.shop.isTestShop && body.simulationEnabled !== undefined) {
-      updateData.simulationEnabled = body.simulationEnabled;
+    const updateData: { autoPrintEnabled?: boolean; simulationEnabled?: boolean } = {};
+    for (const key of ['autoPrintEnabled', 'simulationEnabled'] as const) {
+      if (!(key in body)) continue;
+      if (typeof body[key] !== 'boolean') return bad('Switches must be on or off.');
+      if (key === 'simulationEnabled' && !agent.shop.isTestShop) {
+        // Older agents echo the current simulation setting with every pricing save.
+        if (body[key] !== agent.shop.simulationEnabled) return bad('Simulation is available only for test shops.');
+      } else updateData[key] = body[key];
+    }
+    const base = { BW: basePrice(agent.shop.pricingTiers, 'BW'), COLOR: basePrice(agent.shop.pricingTiers, 'COLOR') };
+    const changedModes: ('BW' | 'COLOR')[] = [];
+    for (const [mode, key] of [['BW', 'bwPricePerPage'], ['COLOR', 'colorPricePerPage']] as const) {
+      if (!(key in body)) continue;
+      const price = parsePagePrice(body[key]);
+      if (price === null || price <= 0) return bad('Enter a price greater than ₹0 with up to two decimal places.');
+      base[mode] = price;
+      changedModes.push(mode);
     }
 
-    // Base prices — accepts { bwPricePerPage, colorPricePerPage }
-    const hasBase = body.bwPricePerPage !== undefined || body.colorPricePerPage !== undefined;
-    const base = {
-      BW:    hasBase ? parseFloat(body.bwPricePerPage)    || 0 : basePrice(agent.shop.pricingTiers, 'BW'),
-      COLOR: hasBase ? parseFloat(body.colorPricePerPage) || 0 : basePrice(agent.shop.pricingTiers, 'COLOR'),
-    };
-
-    // Bulk rates — accepts { bulkTiers: [{ minPages, bw, color }] }. Older agents never send this,
-    // so their saves leave the shop's bulk rates as they are.
-    let bulk: { mode: 'BW' | 'COLOR'; minPages: number; pricePerPage: number }[] | null = null;
-    if (body.bulkTiers !== undefined) {
-      const parsed = parseBulkTiers(body.bulkTiers, base);
-      if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
-      bulk = parsed.tiers;
-    }
-
-    await prisma.$transaction(async tx => {
-      await tx.shop.update({ where: { id: shopId }, data: updateData });
-      if (hasBase) {
-        await tx.shopPricingTier.deleteMany({ where: { shopId, minPages: { lte: 1 } } });
-        await tx.shopPricingTier.createMany({
-          data: [
-            { shopId, mode: 'BW',    minPages: 1, pricePerPage: base.BW },
-            { shopId, mode: 'COLOR', minPages: 1, pricePerPage: base.COLOR },
-          ],
-        });
+    const result = await prisma.$transaction(async tx => {
+      // Serialize pricing edits for this shop. Bulk-only updates must compare against
+      // the current base prices, including changes made on another PC.
+      await tx.$queryRaw`SELECT "id" FROM "Shop" WHERE "id" = ${shopId} FOR UPDATE`;
+      let bulk: { mode: 'BW' | 'COLOR'; minPages: number; pricePerPage: number }[] | null = null;
+      if (body.bulkTiers !== undefined) {
+        if (changedModes.length < 2) {
+          const current = await tx.shopPricingTier.findMany({ where: { shopId } });
+          for (const mode of ['BW', 'COLOR'] as const) {
+            if (!changedModes.includes(mode)) base[mode] = basePrice(current, mode);
+          }
+        }
+        const parsed = parseBulkTiers(body.bulkTiers, base);
+        if ('error' in parsed) return parsed;
+        bulk = parsed.tiers;
+      }
+      if (Object.keys(updateData).length) await tx.shop.update({ where: { id: shopId }, data: updateData });
+      for (const mode of changedModes) {
+        await tx.shopPricingTier.deleteMany({ where: { shopId, mode, minPages: { lte: 1 } } });
+        await tx.shopPricingTier.createMany({ data: [{ shopId, mode, minPages: 1, pricePerPage: base[mode] }] });
       }
       if (bulk) {
         await tx.shopPricingTier.deleteMany({ where: { shopId, minPages: { gt: 1 } } });
         if (bulk.length) await tx.shopPricingTier.createMany({ data: bulk.map(tier => ({ shopId, ...tier })) });
-      } else if (hasBase) {
-        // A bulk rate must stay cheaper than the normal price; drop any the new base price overtakes.
-        await tx.shopPricingTier.deleteMany({ where: { shopId, minPages: { gt: 1 }, OR: [
-          { mode: 'BW', pricePerPage: { gte: base.BW } },
-          { mode: 'COLOR', pricePerPage: { gte: base.COLOR } },
-        ] } });
+      } else {
+        for (const mode of changedModes) {
+          await tx.shopPricingTier.deleteMany({ where: { shopId, mode, minPages: { gt: 1 }, pricePerPage: { gte: base[mode] } } });
+        }
       }
+      return { success: true, ...(bulk ? { bulkTiersSaved: new Set(bulk.map(tier => tier.minPages)).size } : {}) };
     });
-
-    // bulkTiersSaved tells the agent this server stored its bulk rates (older servers ignore them).
-    return NextResponse.json({ success: true, ...(bulk ? { bulkTiersSaved: new Set(bulk.map(tier => tier.minPages)).size } : {}) });
+    return 'error' in result ? bad(result.error!) : NextResponse.json(result);
   } catch (error) {
     console.error('[/api/owner/settings PATCH]', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

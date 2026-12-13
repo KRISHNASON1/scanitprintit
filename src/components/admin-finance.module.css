@@ -66,6 +66,8 @@
 .stat dt { font-weight: 590; color: var(--quiet); font-size: 12px; }
 .stat dd { font-size: clamp(1.05rem, 2.25vw, 1.68rem); font-weight: 690; margin: 1px 0; font-variant-numeric: tabular-nums; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .stat small { display: block; line-height: 1.35; color: var(--quiet); }
+.loadingStat { min-height: 84px; }
+.loadingPanel { min-height: 128px; padding: 14px 16px; color: var(--quiet); }
 .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 15px; }
 .tabs > a { padding: 6px 12px; border-radius: 7px; color: var(--quiet); font-weight: 600; }
 .tabs > a:hover, .tabs > a[aria-current] { background: #f5e4d9; color: var(--dark-orange); }
@@ -127,11 +129,22 @@
 .shopCardFooter { flex-wrap: wrap; margin-top: auto; font-size: 12px; }
 .shopCardFooter span { display: block; color: var(--quiet); }
 .amount { font-weight: 690; }
-.payoutBatch { display: grid; gap: 5px; scroll-margin-top: 80px; }
+.payoutBatch { margin-top: 5px; scroll-margin-top: 80px; }
+.payoutBatch summary { color: #285e3e; font-weight: 600; cursor: pointer; }
+.payoutBatch small { max-width: 165px; white-space: normal; overflow-wrap: anywhere; }
+.balance { color: var(--dark-orange); font-size: 16px; }
+.account { display: grid; justify-items: start; gap: 3px; min-width: 115px; max-width: 215px; white-space: normal; overflow-wrap: anywhere; }
+.account bdi, .account strong { user-select: all; }
+.account + small { margin-top: 4px; }
+.payoutAction details p, .payoutAction form p, .directory .formActions p { max-width: 225px; white-space: normal; margin-top: 6px; }
+.payoutAction details[open] summary { background: var(--tint); border-color: var(--line); }
+.payoutAction details[open] summary::after { content: " · Close"; }
 .payoutBatch + .payoutBatch { padding-top: 10px; border-top: 1px solid var(--line); }
 .payoutAction { display: grid; justify-items: start; gap: 5px; }
-.payoutAction > .button:disabled { cursor: default; }
-.payoutAction form { min-width: 215px; max-width: 280px; margin-top: 6px; }
+.payoutAction > .button:disabled { cursor: default; opacity: 1; color: var(--quiet); border-color: var(--line); background: #f6f3ee; }
+.payoutAction > form { max-width: 230px; }
+.payoutAction details input { width: 100%; }
+.payoutAction details form { min-width: 215px; max-width: 280px; margin-top: 6px; }
 .link { color: var(--dark-orange); font-weight: 660; text-decoration: underline; text-underline-offset: 3px; }
 .badge { display: inline-block; padding: 2px 7px; border-radius: 5px; background: #f1ede7; color: #554637; font-size: 11px; font-weight: 600; }
 .badge[data-tone="warn"] { background: #fbe5d8; color: #8c351c; }
@@ -209,3 +222,43 @@
   .split { grid-template-columns: 1fr; gap: 0; }
   .table td, .table th { padding: 8px 10px; }
 }
+
+.salesList { max-height: 275px; overflow: auto; margin-block: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.shell label.salesCheck { display: flex; align-items: center; gap: 10px; padding: 8px 10px; font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
+.shell .salesCheck input { min-height: 0; width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--dark-orange); }
+.salesCheck small { display: block; font-size: 12px; color: var(--quiet); }
+.salesCheck + .salesCheck { border-top: 1px solid var(--line); }
+.salesCheck span:last-child { margin-left: auto; text-align: right; }
+.salesCheck:has(:checked) { background: var(--tint); }
+.salesCheck:hover { background: #faf5ef; }
+.formActions + .formActions:not(:empty) { margin-top: 10px; }
+.formActions label, .formActions select, .formActions input { min-width: 0; max-width: 100%; }
+.formActions span .button { text-align: left; overflow-wrap: anywhere; }
+.details summary + p { margin-top: 8px; }
+.shell [role=alert] { color: #983d2a; }
+.shell.salesShell { display: block; }
+.salesShell .main { max-width: 1120px; }
+.salesShell .bar { margin-bottom: 32px; }
+.salesLogin { width: min(100%, 410px); margin: 9vh auto 0; padding: 26px; border-radius: 14px; border: 1px solid var(--line); background: #fffdfa; }
+.salesLogin h1 { font-size: 1.55rem; letter-spacing: -.04em; margin-bottom: 6px; }
+.salesLogin .stack { margin: 22px 0; gap: 16px; }
+.salesLogin .stack label { font-size: 14px; }
+.salesLogin input, .salesLogin .primary { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; justify-content: center; }
+.salesShell h1, .salesShell .table td { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 660px) {
+  .salesShell .table thead { display: none; }
+  .salesShell .table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .salesShell .table td { border: 0; padding: 2px 0; }
+  .salesShell .table td:nth-child(even) { text-align: right; }
+  .salesShell .table td:last-child { font-size: 12px; color: var(--quiet); }
+  .salesShell .table .balance { font-size: 14px; }
+}
+
+.salesDialog { width: min(440px, 100% - 28px); margin: auto; padding: 22px; background: #fffdfa; border: 1px solid var(--line); border-radius: 14px; color: inherit; }
+.salesDialog::backdrop { background: #21181066; }
+.salesDialog h2 { font-size: 1.2rem; }
+.salesDialog p { margin-top: 10px; }
+.salesDialog .formActions { display: grid; gap: 12px; margin-top: 16px; }
+.salesDialog .formActions label { font-size: 14px; }
+.salesDialog .formActions input { min-height: 42px; }
+.salesDialog .formActions button { width: 100%; justify-content: center; min-height: 42px; }

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
@@ -84,6 +85,7 @@ export default function SignInForm() {
               {isLoading ? <><Loader2 size={16} className="spin" /> Signing in…</> : 'Sign in'}
             </button>
           </form>
+          <p style={{ marginTop: 20, textAlign: 'center' }}><Link href="/sales" style={{ textDecoration: 'underline' }}>Sales team sign in</Link></p>
         </div>
       </div>
     </div>

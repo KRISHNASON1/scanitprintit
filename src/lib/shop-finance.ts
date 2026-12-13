@@ -32,10 +32,9 @@ export function indiaMidnight(day: unknown) {
 
 export function payoutWindow(requestedDay: unknown, now = new Date()) {
   const today = indiaMidnight(indiaDay(now))!;
-  const yesterday = new Date(+today - DAY_MS);
   const requested = indiaMidnight(requestedDay);
-  const start = requested && requested <= yesterday ? requested : yesterday;
-  return { day: indiaDay(start), start, end: new Date(+start + DAY_MS), yesterday: indiaDay(yesterday) };
+  const start = requested && requested <= today ? requested : today;
+  return { day: indiaDay(start), start, end: new Date(+start + DAY_MS), today: indiaDay(today) };
 }
 
 export function renewalDate(start: Date, plan: ShopPlan, anchorDay: number) {

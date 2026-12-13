@@ -1,4 +1,5 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { livePayment } from './admin-finance';
 import { prisma } from './prisma';
 import { indiaDay, indiaMidnight } from './shop-finance';
 
@@ -8,22 +9,32 @@ export const verifiedLiveOrders: Prisma.OrderWhereInput = {
 
 export async function adminShopStats(shopId: string) {
   const today = indiaDay();
-  const where = { ...verifiedLiveOrders, shopId };
-  const [todayAgg, monthAgg, allTimeAgg, recentOrders, colorOrders, printed] = await Promise.all([
-    prisma.order.aggregate({ where: { ...where, paidAt: { gte: indiaMidnight(today)! } }, _sum: { totalAmount: true }, _count: true }),
-    prisma.order.aggregate({ where: { ...where, paidAt: { gte: indiaMidnight(today.slice(0, 7) + '-01')! } }, _sum: { totalAmount: true }, _count: true }),
-    prisma.order.aggregate({ where, _sum: { totalAmount: true }, _count: true }),
+  const paidToday = Prisma.sql`${livePayment} AND o."paidAt" >= ${indiaMidnight(today)!}`;
+  const paidThisMonth = Prisma.sql`${livePayment} AND o."paidAt" >= ${indiaMidnight(today.slice(0, 7) + '-01')!}`;
+  const [[totals], recentOrders] = await Promise.all([
+    prisma.$queryRaw<{
+      todayOrders: number; todayRevenue: number; monthOrders: number; monthRevenue: number;
+      allTimeOrders: number; allTimeRevenue: number; colorOrders: number; printedPages: number;
+    }[]>`
+      SELECT count(*) FILTER (WHERE ${paidToday})::int AS "todayOrders",
+        coalesce(sum(o."totalAmount") FILTER (WHERE ${paidToday}), 0)::double precision AS "todayRevenue",
+        count(*) FILTER (WHERE ${paidThisMonth})::int AS "monthOrders",
+        coalesce(sum(o."totalAmount") FILTER (WHERE ${paidThisMonth}), 0)::double precision AS "monthRevenue",
+        count(*) FILTER (WHERE ${livePayment})::int AS "allTimeOrders",
+        coalesce(sum(o."totalAmount") FILTER (WHERE ${livePayment}), 0)::double precision AS "allTimeRevenue",
+        count(*) FILTER (WHERE ${livePayment} AND o.settings->>'mode' = 'COLOR')::int AS "colorOrders",
+        coalesce(sum(o."pageCount") FILTER (WHERE o.status = 'PRINTED' AND o."paymentIsTest" IS DISTINCT FROM TRUE), 0)::double precision AS "printedPages"
+      FROM "Order" o WHERE o."shopId" = ${shopId}
+    `,
     prisma.order.findMany({
       where: { shopId }, orderBy: { createdAt: 'desc' }, take: 20,
       select: { id: true, orderNumber: true, customerName: true, totalAmount: true, pageCount: true, status: true, createdAt: true, settings: true },
     }),
-    prisma.order.count({ where: { ...where, settings: { path: ['mode'], equals: 'COLOR' } } }),
-    prisma.order.aggregate({ where: { shopId, status: 'PRINTED', OR: [{ paymentIsTest: false }, { paymentIsTest: null }] }, _sum: { pageCount: true } }),
   ]);
   return {
-    today: { revenue: todayAgg._sum.totalAmount ?? 0, orders: todayAgg._count },
-    month: { revenue: monthAgg._sum.totalAmount ?? 0, orders: monthAgg._count },
-    allTime: { revenue: allTimeAgg._sum.totalAmount ?? 0, orders: allTimeAgg._count, pages: printed._sum.pageCount ?? 0 },
-    bwOrders: allTimeAgg._count - colorOrders, colorOrders, recentOrders,
+    today: { revenue: totals.todayRevenue, orders: totals.todayOrders },
+    month: { revenue: totals.monthRevenue, orders: totals.monthOrders },
+    allTime: { revenue: totals.allTimeRevenue, orders: totals.allTimeOrders, pages: totals.printedPages },
+    bwOrders: totals.allTimeOrders - totals.colorOrders, colorOrders: totals.colorOrders, recentOrders,
   };
 }

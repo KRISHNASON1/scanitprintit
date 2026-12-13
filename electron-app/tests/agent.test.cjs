@@ -35,6 +35,7 @@ function setup(options = {}) {
         let result = { status: 200, data: { success: true } };
         if (config.path === '/api/agent/trial' && options.trialRequest) result = options.trialRequest(body);
         if (config.path === '/api/agent/login' && options.loginRequest) result = options.loginRequest(body);
+        if (route === '/api/owner/payouts') result = options.payoutsRequest(config.headers.Authorization);
         if (route === '/api/agent/devices' && options.devicesRequest) result = options.devicesRequest(config.method, query, body);
         if (route === '/api/agent/jobs') {
           options.onJobsRequest?.();
@@ -402,10 +403,10 @@ test('a new trial sends only the shop name and mobile, omits empty payout detail
   const requests = [];
   const s = setup({ saved: {}, trialRequest: body => {
     requests.push(body);
-    return { status: 200, data: { success: true, token: 't', shop: { id: 'trial-shop', name: 'Copy Centre', slug: 'copy-centre' }, trial: { endsAt: '2026-12-06T08:00:00Z', serverTime: 1, printLimit: 10, printsUsed: 0 } } };
+    return { status: 200, data: { success: true, token: 't', shop: { id: 'trial-shop', name: 'Copy Centre', slug: 'copy-centre' }, trial: { endsAt: '2026-12-06T08:00:00Z', serverTime: 1, printLimit: null, printsUsed: 0 } } };
   } });
   const result = await s.agent.startTrial({ shopName: 'Copy Centre', phone: '9000000012' });
-  assert.equal(result.success, true); assert.equal(result.trial.printLimit, 10);
+  assert.equal(result.success, true); assert.equal(result.trial.printLimit, null);
   assert.deepEqual(Object.keys(requests[0]).sort(), ['deviceId', 'deviceName', 'key', 'phone', 'shopName']);
   assert.equal(s.data.onboardingDone, false);
   s.agent.stop();
@@ -593,4 +594,33 @@ test('a PC that loses the claim to another PC never prints and never flags the o
   assert.deepEqual(s.statuses, ['PRINTING']);
   assert.equal(Object.keys(s.data.pendingStatuses || {}).length, 0);
   s.agent.stop();
+});
+
+test('payouts only send the page and discard responses after a shop switch', async () => {
+  const s = setup({ payoutsRequest: auth => {
+    assert.equal(auth, 'Bearer paired-token');
+    return { status: 200, data: { page: 2, transfers: [{ reference: 'OTHER-SHOP' }] } };
+  } });
+  for (const bad of [0, -1, 1.1, '1&shopId=other', {}, 2147483647]) assert.ok((await s.agent.getPayouts(bad)).error);
+  assert.equal((await s.agent.getPayouts(2)).transfers[0].reference, 'OTHER-SHOP');
+  assert.deepEqual(s.apiCalls.filter(row => row.route === '/api/owner/payouts'), [
+    { method: 'GET', route: '/api/owner/payouts', query: 'page=2', body: undefined },
+  ]);
+  const pending = s.agent.getPayouts(2);
+  s.data.token = 'second-shop';
+  assert.ok((await pending).error);
+  assert.equal(JSON.stringify(s.data).includes('OTHER-SHOP'), false);
+});
+
+test('payouts reject missing pairing, server failures and revoked tokens', async () => {
+  const s = setup({ payoutsRequest: () => ({ status: 401, data: {} }) });
+  assert.ok((await s.agent.getPayouts()).error);
+  assert.equal(s.data.token, undefined);
+  assert.ok((await s.agent.getPayouts()).error);
+  assert.equal(s.apiRequests.filter(r => r === '/api/owner/payouts').length, 1);
+  for (const status of [200, 500]) {
+    const failed = setup({ payoutsRequest: () => ({ status, data: {} }) });
+    assert.ok((await failed.agent.getPayouts()).error);
+    assert.equal(failed.data.token, 'paired-token');
+  }
 });

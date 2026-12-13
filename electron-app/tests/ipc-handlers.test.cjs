@@ -14,7 +14,7 @@ function setup(support, printerSnapshot = async () => ({ available: false })) {
     './agent': { isDiagnosticsOnly: () => support },
     './windows-printer': { getPrinterSnapshot: printerSnapshot },
   });
-  ipc.register({ handle: (channel, handler) => handlers.set(channel, handler) }, store, {});
+  ipc.register({ handle: (channel, handler) => handlers.set(channel, handler) }, store, { webContents: { getPrintersAsync: async () => [{ name: 'Canon LBP2900' }, { name: 'Epson L3250' }] } });
   return { handlers, values, startup, theme };
 }
 
@@ -25,6 +25,19 @@ test('selecting a printer in support mode cannot register the temporary executab
   assert.equal(s.values.autoLaunch, undefined);
   assert.equal(s.startup.length, 0);
   assert.equal(s.handlers.get('settings:get')().autoLaunch, false);
+});
+
+test('malformed settings are rejected before any preferences are changed', async () => {
+  const s = setup(false);
+  const save = settings => s.handlers.get('settings:save')({}, settings);
+  for (const settings of [null, [], {}, { extra: true }, { soundEnabled: true, autoLaunch: 'false' },
+    { colorPrinter: {} }, { darkTheme: 1 }, { printerHealthEnabled: null }, { remote: [] }]) {
+    assert.equal((await save(settings)).success, false);
+    assert.deepEqual(s.values, {});
+    assert.equal(s.startup.length, 0);
+  }
+  assert.equal((await save({ soundEnabled: false })).success, true);
+  assert.equal(s.values.soundEnabled, false);
 });
 
 test('the installed agent can still change its Windows startup preference', async () => {

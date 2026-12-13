@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:;" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ScanItPrintIt Agent</title>
+  <link rel="stylesheet" href="dashboard-tour.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700&display=swap" rel="stylesheet">
   <style>
@@ -351,6 +352,8 @@
     .pair-screen.standalone { background: var(--bg); backdrop-filter: none; }
     .onb-card { --o-rail: var(--rail); --o-panel: var(--bg-card); --o-field: var(--field); --o-line: var(--border); --o-text: var(--text-primary); --o-muted: var(--text-secondary); --o-dim: var(--text-muted); --o-accent: var(--accent); --o-accent-hover: var(--accent-hover); --o-ok: var(--success);
       display: grid; grid-template-columns: 290px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); width: min(100%, 980px); min-height: min(620px, calc(100vh - 48px)); max-height: calc(100vh - 48px); border-radius: 18px; overflow: hidden; background: var(--o-panel); color: var(--o-text); border: 1px solid var(--o-line); box-shadow: var(--shadow-lg); font-size: 14px; text-align: left; }
+    .pair-screen.shop-plans .onb-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); width: min(100%, 840px); min-height: 0; }
+    .pair-screen.shop-plans .onb-rail { display: none; }
     .onb-rail { position: relative; overflow: hidden; background: var(--o-rail); padding: 32px 28px; display: flex; flex-direction: column; gap: 40px; border-right: 1px solid var(--o-line); }
     .onb-rail::after { content: ''; position: absolute; right: -90px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%; background: radial-gradient(circle, var(--accent-ring), transparent 68%); pointer-events: none; }
     .onb-brand { display: flex; align-items: center; gap: 12px; }
@@ -530,6 +533,24 @@
     @media (max-width: 860px) { .onb-card { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); } .onb-rail { gap: 18px; padding: 22px; } .onb-steps { display: flex; flex-wrap: wrap; gap: 8px 18px; } .onb-steps li { height: auto; } .onb-steps li::after { display: none; } .onb-help { display: none; } .onb-plans, .onb-grid2, .onb-printer { grid-template-columns: 1fr; } .onb-trial-bar { flex-wrap: wrap; } .onb-trial-go { margin-left: 0; } .onb-main { padding: 28px 24px 0; } }
     @media (max-width: 1080px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .main { padding: 22px 22px 30px; } .queue-item { flex-wrap: wrap; row-gap: 10px; } .queue-info { flex-basis: 100%; } .queue-meta { flex: 1; justify-content: flex-start; } }
 
+    #page-payouts [hidden] { display: none; }
+    #payout-summary .stat-label { padding-right: 0; }
+    #payout-summary .stat-value { font-size: clamp(19px, 2vw, 25px); overflow-wrap: anywhere; }
+    #payout-summary .stat-card:first-child { background: var(--accent-light); border-color: var(--accent-ring); }
+    #payout-due { color: var(--accent-strong); }
+    .payout-note { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 14px; }
+    #payout-rows .reference { white-space: normal; overflow-wrap: anywhere; user-select: text; font-variant-numeric: tabular-nums; }
+    #payout-footer, #payout-pages { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    #payout-footer { justify-content: space-between; margin-top: 16px; }
+    @media (max-width: 960px) {
+      #payout-table thead { display: none; }
+      #payout-rows tr { display: grid; grid-template-columns: 1fr auto; padding: 10px 0; }
+      #payout-rows td { padding: 4px; }
+      #payout-rows td:nth-child(even) { text-align: right; }
+      #payout-rows .reference { grid-column: 1 / -1; }
+      #payout-rows .reference::before { content: 'Reference / UTR · '; }
+    }
+
     /* ── Misc ── */
     .section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
     .section-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
@@ -614,7 +635,7 @@
 
         <!-- Step 1b: register, pick a plan or start a free trial -->
         <div class="onb-view" data-view="register" hidden>
-          <h1>Choose your plan</h1>
+          <h1 id="onb-plans-heading" tabindex="-1">Choose your plan</h1>
           <p class="onb-lead" id="onb-plans-lead">Every plan includes unlimited prints, QR ordering and the owner dashboard.</p>
           <div class="onb-plans">
             <article class="onb-plan featured">
@@ -836,7 +857,6 @@
       <span class="ah-pill" id="agent-pill"><i></i><span id="agent-pill-text">Connecting…</span></span>
       <div class="ah-trial" id="trial-banner" hidden>
         <div class="ah-meter" id="trial-time-meter"><span>Time left</span><strong id="trial-countdown"></strong><div class="ah-bar"><div id="trial-time-bar"></div></div></div>
-        <div class="ah-meter" id="trial-prints-meter"><span>Prints left</span><strong id="trial-prints"></strong><div class="ah-bar"><div id="trial-prints-bar"></div></div></div>
         <button class="btn btn-primary ah-upgrade" type="button" onclick="openPlans()">Upgrade</button>
       </div>
       <span class="ah-sync" id="ah-sync">Syncing…</span>
@@ -868,6 +888,9 @@
           <div class="nav-item" data-page="history" onclick="navigate('history')" role="button" tabindex="0">
             <svg class="icon"><use href="#i-clock"/></svg> History
           </div>
+          <div class="nav-item" data-page="payouts" onclick="navigate('payouts')" role="button" tabindex="0">
+            <svg class="icon"><use href="#i-rupee"/></svg> Payouts
+          </div>
           <div class="nav-item" data-page="stats" onclick="navigate('stats')" role="button" tabindex="0">
             <svg class="icon"><use href="#i-chart"/></svg> Stats
           </div>
@@ -893,6 +916,7 @@
       <main class="main" id="main-content">
         <header class="page-head">
           <div><h1 id="page-title">Dashboard</h1><p id="page-subtitle">Today at your print counter</p></div>
+          <button type="button" class="btn" id="dashboard-guide" hidden>Dashboard guide</button>
         </header>
 
         <div id="offline-banner" class="offline-banner" style="display:none;">
@@ -968,6 +992,37 @@
             </div>
             <div id="history-table-wrap">
               <div class="empty-state"><div class="spinner"></div>Loading history…</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="page" id="page-payouts">
+          <div class="summary-grid" id="payout-summary" hidden>
+            <div class="stat-card"><div class="stat-label">Pending payout</div><div class="stat-value" id="payout-due"></div><div class="stat-sub" id="payout-review"></div></div>
+            <div class="stat-card"><div class="stat-label">Earned today</div><div class="stat-value" id="payout-earned"></div><div class="stat-sub" id="payout-day"></div></div>
+            <div class="stat-card"><div class="stat-label">Earlier unpaid</div><div class="stat-value" id="payout-earlier"></div><div class="stat-sub">Included in pending</div></div>
+            <div class="stat-card"><div class="stat-label">Total sent</div><div class="stat-value" id="payout-sent"></div><div class="stat-sub">All recorded transfers</div></div>
+          </div>
+          <div class="card">
+            <div class="section-header">
+              <div class="section-title">Payout history</div>
+              <button type="button" class="btn btn-sm" id="payout-refresh"><svg class="icon"><use href="#i-refresh"/></svg>Refresh</button>
+            </div>
+            <p class="payout-note">Sent means the admin recorded a transfer. Check the reference against your bank statement to confirm receipt.</p>
+            <div id="payout-message" role="status"></div>
+            <div class="table-wrap" id="payout-table" hidden>
+              <table aria-label="Recorded transfers">
+                <thead><tr><th>Transfer date</th><th>Amount</th><th>Reference / UTR</th><th>Orders through</th><th>Status</th></tr></thead>
+                <tbody id="payout-rows"></tbody>
+              </table>
+            </div>
+            <div id="payout-footer" hidden>
+              <span class="section-meta" id="payout-updated"></span>
+              <div id="payout-pages" hidden>
+                <button class="btn btn-sm" id="payout-prev">Previous</button>
+                <span class="section-meta" id="payout-page"></span>
+                <button class="btn btn-sm" id="payout-next">Next</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1087,13 +1142,13 @@
             <div class="settings-section">
               <div class="settings-row">
                 <div><div class="settings-label">Black &amp; white printer</div><div class="settings-desc">Used for B&amp;W jobs, and for colour jobs when no colour printer is set.</div></div>
-                <select id="printer-select" style="width:230px;" onchange="saveLocalSettings()" aria-label="Black and white printer">
+                <select id="printer-select" style="width:230px;" onchange="saveLocalSetting(this, 'selectedPrinter')" aria-label="Black and white printer">
                   <option value="">Use System Default</option>
                 </select>
               </div>
               <div class="settings-row">
                 <div><div class="settings-label">Colour printer</div><div class="settings-desc">Used for colour jobs and the colour poster test print.</div></div>
-                <select id="color-printer-select" style="width:230px;" onchange="saveLocalSettings()" aria-label="Colour printer">
+                <select id="color-printer-select" style="width:230px;" onchange="saveLocalSetting(this, 'colorPrinter')" aria-label="Colour printer">
                   <option value="">Same as black &amp; white</option>
                 </select>
               </div>
@@ -1110,11 +1165,11 @@
               </div>
               <div class="settings-row">
                 <div><div class="settings-label">Auto-print</div><div class="settings-desc">Print paid jobs immediately, without approving each one.</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-autoprint" onchange="saveRemoteSettings()" aria-label="Auto-print"><div class="toggle-slider"></div></label>
+                <label class="toggle"><input type="checkbox" id="toggle-autoprint" disabled onchange="saveSwitch(this, 'autoPrintEnabled')" aria-label="Auto-print"><div class="toggle-slider"></div></label>
               </div>
               <div class="settings-row" id="sim-mode-row" style="display:none;">
                 <div><div class="settings-label sim-label">Simulation mode</div><div class="settings-desc">When on, jobs are saved to a Desktop folder instead of printing. Turn off to print for real.</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-simulation" onchange="saveRemoteSettings()" aria-label="Simulation mode"><div class="toggle-slider"></div></label>
+                <label class="toggle"><input type="checkbox" id="toggle-simulation" disabled onchange="saveSwitch(this, 'simulationEnabled')" aria-label="Simulation mode"><div class="toggle-slider"></div></label>
               </div>
             </div>
           </section>
@@ -1160,15 +1215,15 @@
               </div>
               <div class="settings-row">
                 <div><div class="settings-label">Sound for new orders</div><div class="settings-desc">Plays a chime when a new job arrives.</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-sound" onchange="saveLocalSettings()" aria-label="Sound for new orders"><div class="toggle-slider"></div></label>
+                <label class="toggle"><input type="checkbox" id="toggle-sound" onchange="saveLocalSetting(this, 'soundEnabled')" aria-label="Sound for new orders"><div class="toggle-slider"></div></label>
               </div>
               <div class="settings-row">
                 <div><div class="settings-label">Printer health check</div><div class="settings-desc">Checks the Windows printer status every 15 seconds. Some drivers cannot detect an unplugged cable.</div></div>
-                <label class="toggle"><input type="checkbox" id="toggle-printer-health" onchange="saveLocalSettings()" aria-label="Printer health check"><div class="toggle-slider"></div></label>
+                <label class="toggle"><input type="checkbox" id="toggle-printer-health" onchange="saveLocalSetting(this, 'printerHealthEnabled')" aria-label="Printer health check"><div class="toggle-slider"></div></label>
               </div>
               <div class="settings-row">
                 <div><div class="settings-label">Start with Windows</div><div class="settings-desc">Open the agent automatically when you log in.</div></div>
-                <label class="toggle" id="startup-toggle"><input type="checkbox" id="toggle-autolaunch" onchange="saveLocalSettings()" aria-label="Start with Windows"><div class="toggle-slider"></div></label>
+                <label class="toggle" id="startup-toggle"><input type="checkbox" id="toggle-autolaunch" onchange="saveLocalSetting(this, 'autoLaunch')" aria-label="Start with Windows"><div class="toggle-slider"></div></label>
                 <button type="button" class="btn" id="startup-settings" hidden onclick="window.api.openStartupApps()">Open Windows settings</button>
               </div>
             </div>
@@ -1256,6 +1311,23 @@
   </div><!-- /main-app -->
 </div><!-- /app -->
 
+<dialog id="dashboard-tour" aria-labelledby="tour-title" aria-describedby="tour-description">
+  <div class="tour-highlight" aria-hidden="true"></div>
+  <section class="tour-card">
+    <div aria-live="polite" aria-atomic="true">
+      <div class="tour-kicker"><span>Dashboard guide</span><span id="tour-count"></span></div>
+      <h2 id="tour-title"></h2>
+      <p id="tour-description"></p>
+    </div>
+    <footer class="tour-actions">
+      <button type="button" class="btn btn-ghost" id="tour-skip">Skip tour</button>
+      <button type="button" class="btn" id="tour-back">Back</button>
+      <button type="button" class="btn btn-primary" id="tour-next" autofocus>Next</button>
+    </footer>
+  </section>
+</dialog>
+<script src="dashboard-tour.js"></script>
+<script src="payouts.js"></script>
 <script>
 // Paint the saved theme before anything loads (light by default).
 try { if (localStorage.getItem('sip-theme') === 'dark') document.body.classList.add('dark-theme'); } catch {}
@@ -1287,8 +1359,8 @@ const STATUS_BADGE = {
 };
 
 function statusBadge(status) {
-  const s = STATUS_BADGE[status] || { cls: 'badge-muted', label: status };
-  return `<span class="badge ${s.cls}">${s.label}</span>`;
+  const s = Object.hasOwn(STATUS_BADGE, status) ? STATUS_BADGE[status] : { cls: 'badge-muted', label: status };
+  return `<span class="badge ${s.cls}">${escapeHtml(s.label)}</span>`;
 }
 
 // Order codes are 8 characters (the customer sees all of them). The counter
@@ -1319,6 +1391,7 @@ const PAGE_HEADINGS = {
   dashboard: ['Dashboard', 'Today at your print counter'],
   queue: ['Print queue', 'Jobs waiting, printing or needing attention'],
   history: ['History', 'Past orders, with filters and CSV export'],
+  payouts: ['Payouts', 'Your shop’s share of completed, paid prints · All dates in IST'],
   stats: ['Stats', 'How your counter did this month'],
   settings: ['Settings', 'Printers, pricing, appearance and updates'],
 };
@@ -1339,6 +1412,8 @@ function navigate(page) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + page).classList.add('active');
   document.querySelector(`[data-page="${page}"]`).classList.add('active');
+  dashboardTour.updateLauncher(page);
+  payoutView.setActive(page === 'payouts');
   if (page === 'history') loadHistory();
   if (page === 'stats') loadMonthlyStats();
   if (page === 'settings') loadSettings();
@@ -1355,16 +1430,24 @@ const ONBOARDING_STEP = { welcome: 1, connect: 1, register: 1, details: 1, pair:
 let onboardingContext = null;
 
 function showOnboarding(view) {
+  dashboardTour.close();
   const screen = document.getElementById('pair-screen');
   const options = document.getElementById('trial-options');
   // The Support build can only sign in an existing shop: no Register, plans or trial.
   const support = options.dataset.support === 'true';
   if (support && ['welcome', 'register', 'details'].includes(view)) view = 'connect';
-  if (view !== 'register') plansFromApp = false;
-  document.getElementById('register-back').textContent = plansFromApp ? 'Close' : 'Back';
-  document.getElementById('onb-plans-lead').textContent = plansFromApp
-    ? 'Pay in the app. Your shop and its orders stay the same.'
-    : 'Every plan includes unlimited prints, QR ordering and the owner dashboard.';
+  if (view !== 'register') planPickerMode = null;
+  document.getElementById('register-back').textContent = planPickerMode ? 'Close' : 'Back';
+  screen.classList.toggle('shop-plans', Boolean(planPickerMode));
+  screen.querySelector('[role="dialog"]').setAttribute('aria-labelledby', view === 'register' ? 'onb-plans-heading' : 'onb-heading');
+  document.getElementById('main-app').inert = Boolean(planPickerMode);
+  const expired = planPickerMode === 'expired';
+  document.getElementById('onb-plans-heading').textContent = expired ? 'Your free trial has ended' : 'Choose your plan';
+  document.getElementById('onb-plans-lead').textContent = expired
+    ? 'Choose a plan to start taking new QR orders again. You can still finish orders already in your queue.'
+    : planPickerMode
+      ? 'Pay in the app. Your shop and its orders stay the same.'
+      : 'Every plan includes unlimited prints, QR ordering and the owner dashboard.';
   document.getElementById('signin-back').hidden = support;
   screen.style.display = 'flex';
   screen.classList.toggle('standalone', document.getElementById('main-app').style.display === 'none');
@@ -1375,7 +1458,7 @@ function showOnboarding(view) {
     item.classList.toggle('done', number < step);
     item.classList.toggle('current', number === step);
   }
-  options.hidden = support || plansFromApp;
+  options.hidden = support || planPickerMode;
   document.getElementById('pair-error').hidden = true;
   if (view === 'connect') void paintSavedLogin();
   if (view === 'details') showTrialPayoutMethod();
@@ -1385,12 +1468,14 @@ function showOnboarding(view) {
   if (view === 'confirm' && onboardingContext?.path === 'trial' && onboardingContext?.trial) launchConfetti();
   if (view === 'printers') void loadOnboardingPrinters();
   if (view === 'ready') void loadOnboardingReady();
-  const focus = { welcome: 'onb-login', connect: 'signin-id', register: 'trial-start', details: 'trial-name', pair: 'pair-input', password: 'owner-password' }[view];
+  const focus = { welcome: 'onb-login', connect: 'signin-id', register: planPickerMode ? 'onb-plans-heading' : 'trial-start', details: 'trial-name', pair: 'pair-input', password: 'owner-password' }[view];
   if (focus) document.getElementById(focus).focus();
 }
 
 function hideOnboarding() {
   document.getElementById('pair-screen').style.display = 'none';
+  document.getElementById('main-app').inert = false;
+  if (!offerExpiredTrialPlans()) dashboardTour.showIfPending();
 }
 
 function showTrialForm(active) {
@@ -1401,18 +1486,41 @@ function showTrialForm(active) {
 // ─── Plans: bought in the app with Cashfree ───────────────────────────────────
 const PLAN_LABELS = { MONTHLY: 'Monthly', ANNUAL: 'Yearly', LIFETIME: 'Lifetime' };
 let pendingPlan = null;     // chosen before logging in or registering; bought right after
-let plansFromApp = false;   // the plans screen was opened from the signed-in app (Upgrade, Settings)
+let planPickerMode = null; // 'upgrade' or 'expired' when buying from the dashboard
+let promptedTrialEnd = null; // one automatic offer per trial per app session
 let planBusy = false;
 
 function openPlans() {
-  plansFromApp = true;
+  planPickerMode = trialHasEnded() ? 'expired' : 'upgrade';
+  if (planPickerMode === 'expired') promptedTrialEnd = trialClock.endsAt;
   showOnboarding('register');
 }
 
+function trialHasEnded() {
+  return trialClock && Date.now() + trialClock.offset >= trialClock.endsAt;
+}
+
+function offerExpiredTrialPlans() {
+  if (!trialHasEnded() || promptedTrialEnd === trialClock.endsAt || planBusy || pendingPlan) return false;
+  if (document.getElementById('main-app').style.display === 'none' ||
+      document.getElementById('trial-options').dataset.support === 'true' ||
+      document.getElementById('pair-screen').style.display !== 'none' ||
+      !document.getElementById('printer-modal').hidden || document.getElementById('dashboard-tour').open) return false;
+  openPlans();
+  return true;
+}
+
+document.getElementById('dashboard-tour').addEventListener('close', offerExpiredTrialPlans);
+
 function closePlans() {
-  if (plansFromApp) {
-    plansFromApp = false;
+  if (planPickerMode) {
+    if (trialHasEnded()) promptedTrialEnd = trialClock.endsAt;
+    planPickerMode = null;
     hideOnboarding();
+    if (!document.getElementById('dashboard-tour').open) {
+      const button = state.page === 'settings' ? document.getElementById('set-plan-btn') : document.querySelector('.ah-upgrade');
+      button.focus();
+    }
     return;
   }
   pendingPlan = null;
@@ -1496,13 +1604,14 @@ async function watchPlanPayment(orderId) {
 }
 
 async function showPlanPaid(result) {
+  if (trialClock) promptedTrialEnd = trialClock.endsAt;
   onboardingContext = {
     path: 'plan', shopName: result.login?.shopName || onboardingContext?.shopName || null,
     paidPlan: { plan: result.plan, nextDueAt: result.nextDueAt },
     // A trial shop has no Shop ID yet: the owner creates a password first, then gets one.
     credentials: result.login && !result.needsPassword ? { shopId: result.login.shopId, password: result.login.password, savedTo: null } : null,
   };
-  plansFromApp = false;
+  planPickerMode = null;
   if (result.signedIn) await init();
   else void loadDashboard();
   if (result.needsPassword) showOnboarding('password');
@@ -1635,6 +1744,7 @@ async function submitAccess(button, pendingText, action, path) {
 }
 
 async function doSignIn() {
+  if (!document.getElementById('signin-form').reportValidity()) return;
   const shopId = document.getElementById('signin-id').value.trim();
   const password = document.getElementById('signin-password').value;
   await submitAccess(document.getElementById('signin-btn'), 'Verifying…', async replaceDeviceId => {
@@ -1646,12 +1756,31 @@ async function doSignIn() {
 }
 
 async function doPair() {
+  if (!document.getElementById('pair-form').reportValidity()) return;
   const code = document.getElementById('pair-input').value.trim();
   await submitAccess(document.getElementById('pair-btn'), 'Pairing…', () => window.api.pair(code), 'pair');
 }
 
+function validateTrialContact() {
+  const name = document.getElementById('trial-name');
+  const phone = document.getElementById('trial-phone');
+  const holder = document.getElementById('trial-account-holder');
+  const validName = text => text.trim().length >= 2 && !/[\p{Cc}\p{Cf}]/u.test(text);
+  name.setCustomValidity(name.value && !validName(name.value) ? 'Enter a shop name with at least two visible characters.' : '');
+  const digits = phone.value.replace(/\D/g, '');
+  const validPhone = /^\+?[0-9 ()-]+$/.test(phone.value.trim()) && /^(?:91|0)?[6-9]\d{9}$/.test(digits);
+  phone.setCustomValidity(phone.value && !validPhone ? 'Enter a valid Indian mobile number.' : '');
+  holder.setCustomValidity(holder.value && !validName(holder.value) ? 'Enter the account holder’s name.' : '');
+}
+document.getElementById('trial-form').addEventListener('input', validateTrialContact);
+
 async function doTrial(resume = false, source = null) {
   const form = document.getElementById('trial-form');
+  if (!resume) {
+    validateTrialContact();
+    syncBankRequired();
+    if (!form.reportValidity()) return;
+  }
   const method = document.getElementById('trial-payout-method').value;
   const payout = method === 'bank' ? {
     method,
@@ -1865,9 +1994,12 @@ async function savePrintModes() {
   select.disabled = true;
   try {
     const result = await window.api.setPrintModes(select.value.split(','));
-    if (!result.success) { showToast(result.error || 'Could not save. Try again.', false); await loadDevices(); return; }
+    if (!result.success) throw new Error(result.error || 'Could not save. Try again.');
     paintDevices(result);
     showToast('Saved. This PC now picks up only the orders it prints.');
+  } catch (error) {
+    showToast(error.message, false);
+    await loadDevices();
   } finally { select.disabled = false; }
 }
 
@@ -1987,11 +2119,7 @@ function paintOnboardingConfirm() {
     document.getElementById('onb-confirm-title').textContent = 'Your free trial is ready';
     document.getElementById('onb-confirm-lead').textContent = 'Try real printing with your own printer. Every feature is on.';
     document.getElementById('onb-trial-time').textContent = `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-    // Free trials have no print limit; the server sends printLimit null.
-    document.getElementById('onb-trial-prints').textContent = Number.isFinite(trial.printLimit) ? String(trial.printLimit) : 'Unlimited';
-    document.getElementById('onb-confirm-note').textContent = Number.isFinite(trial.printLimit)
-      ? 'Time and prints left always show at the top of the agent.'
-      : 'Time left always shows at the top of the agent.';
+    document.getElementById('onb-confirm-note').textContent = 'The countdown at the top of the agent shows when your trial ends.';
   } else {
     const name = context.shopName || document.getElementById('sidebar-shop-name')?.textContent || 'your shop';
     document.getElementById('onb-confirm-title').textContent = 'Shop connected';
@@ -2045,14 +2173,15 @@ async function loadOnboardingPrinters() {
 }
 
 function saveOnboardingPrinterChoice() {
-  return window.api.saveSettings({
+  return saveCheckedSettings({
     selectedPrinter: document.getElementById('onb-bw-printer').value,
     colorPrinter: document.getElementById('onb-color-printer').value,
   });
 }
 
 async function onboardingPrinterChanged() {
-  await saveOnboardingPrinterChoice();
+  try { await saveOnboardingPrinterChoice(); }
+  catch (error) { document.getElementById('onb-printer-msg').textContent = error.message; return; }
   for (const id of ['onb-bw-test', 'onb-color-test']) document.getElementById(id).textContent = 'Test Print';
   await Promise.all([paintOnboardingPrinterStatus('bw'), paintOnboardingPrinterStatus('color')]);
 }
@@ -2080,7 +2209,8 @@ async function onboardingTestPrint(variant) {
 }
 
 async function saveOnboardingPrinters() {
-  try { await saveOnboardingPrinterChoice(); } catch {}
+  try { await saveOnboardingPrinterChoice(); }
+  catch (error) { document.getElementById('onb-printer-msg').textContent = error.message; return; }
   showOnboarding('ready');
 }
 
@@ -2185,11 +2315,13 @@ async function doSignOut(button) {
 let dashboardRefreshTimer = null;
 let diagnosticRefreshTimer = null;
 async function showPairingRequired(message) {
+  if (state.page === 'payouts') navigate('dashboard');
+  dashboardTour.configure({ paired: false });
   clearInterval(dashboardRefreshTimer);
   clearInterval(diagnosticRefreshTimer);
   clearInterval(printerMonitor);
-  clearInterval(trialTimer);
-  trialTimer = trialClock = null;
+  clearTimeout(trialTimer);
+  promptedTrialEnd = trialTimer = trialClock = null;
   dashboardRefreshTimer = diagnosticRefreshTimer = printerMonitor = null;
   document.getElementById('main-app').style.display = 'none';
   const auth = await window.api.getAuthState();
@@ -2202,6 +2334,7 @@ async function showPairingRequired(message) {
 }
 
 function paintTrialCountdown() {
+  clearTimeout(trialTimer);
   const banner = document.getElementById('trial-banner');
   banner.hidden = !trialClock;
   if (!trialClock) return;
@@ -2222,15 +2355,8 @@ function paintTrialCountdown() {
   timeMeter.title = minutes
     ? `Free trial ends ${end} IST. No payment required for test prints.`
     : 'Free trial ended. New QR orders are paused; you can finish existing print jobs.';
-  const printsMeter = document.getElementById('trial-prints-meter');
-  // Older servers and unlimited trials send no print counts: show time only.
-  printsMeter.hidden = trialClock.printsLeft === null;
-  if (trialClock.printsLeft !== null) {
-    document.getElementById('trial-prints').textContent = `${trialClock.printsLeft} of ${trialClock.printLimit}`;
-    document.getElementById('trial-prints-bar').style.width = `${(trialClock.printsLeft / trialClock.printLimit) * 100}%`;
-    printsMeter.classList.toggle('low', trialClock.printsLeft <= 2);
-    printsMeter.title = 'Free prints left in your trial (sheets, any size or colour)';
-  }
+  if (msLeft > 0) trialTimer = setTimeout(paintTrialCountdown, Math.min(msLeft, 30_000));
+  else offerExpiredTrialPlans();
 }
 
 // ─── Toast: small confirmation at the bottom right ────────────────────────────
@@ -2280,6 +2406,7 @@ async function syncNow() {
   try {
     const [dashboard] = await Promise.all([loadDashboard(), refreshPrinterHealth()]);
     const extra = state.page === 'history' ? await loadHistory()
+      : state.page === 'payouts' ? await payoutView.refresh()
       : state.page === 'stats' ? await loadMonthlyStats() : 'ok';
     if (dashboard === 'error' || extra === 'error') showToast('Sync failed. Check your internet connection and try again.', false);
     else if (dashboard === 'cached' || extra === 'cached') {
@@ -2314,11 +2441,12 @@ async function copyShopId() {
 function showTrialStatus(trial, receivedAt) {
   const endsAt = Date.parse(trial?.endsAt);
   trialClock = !trial?.convertedAt && Number.isFinite(endsAt) && Number.isFinite(trial?.serverTime)
-    ? { endsAt, offset: trial.serverTime - receivedAt,
-      // Older servers send no print counts; the banner then shows time only.
-      printsLeft: Number.isFinite(trial.printLimit) && Number.isFinite(trial.printsUsed) ? Math.max(0, trial.printLimit - trial.printsUsed) : null,
-      printLimit: trial.printLimit }
+    ? { endsAt, offset: trial.serverTime - receivedAt }
     : null;
+  if (planPickerMode === 'expired' && !trialHasEnded() && !planBusy) {
+    planPickerMode = null;
+    hideOnboarding();
+  }
   paintTrialCountdown();
 }
 
@@ -2393,7 +2521,7 @@ async function loadDashboard() {
     // A newer load is painting; report this one as fine so callers do not show a false error.
     if (request !== dashboardRequest) return 'ok';
     state.dashboardData = data;
-    if ('trial' in data) showTrialStatus(data.trial, data._cached ? data._cachedAt : Date.now());
+    if ('trial' in data || data.plan) showTrialStatus(data.plan ? null : data.trial, data._cached ? data._cachedAt : Date.now());
     if ('plan' in data || 'trial' in data) paintPlanSettings(data.plan, data.trial, data.hasOwnerLogin === false);
     // Paid but no password yet (the app closed after paying): ask for it once per app start.
     if (data.plan && data.hasOwnerLogin === false && !data._cached && !ownerPasswordPrompted
@@ -2426,6 +2554,7 @@ async function loadDashboard() {
 
     // Shop info
     if (data.shop) {
+      dashboardTour.identifyShop(data.shop.id);
       document.getElementById('sidebar-shop-name').textContent = data.shop.name;
       document.getElementById('sidebar-shop-name').title = data.shop.name;
       state.shopName = data.shop.name;
@@ -2469,10 +2598,10 @@ function renderOrderTable(wrapperId, orders) {
     return `<tr class="${isDanger ? 'danger-row' : ''} ${isCancelled ? 'cancelled-row' : ''}">
       <td class="primary">${orderLabel(o.orderNumber)}</td>
       <td class="customer">${name}</td>
-      <td>${o.pageCount ?? '—'}</td>
-      <td>${mode} · ${o.settings?.copies || 1}×</td>
+      <td>${escapeHtml(o.pageCount ?? '—')}</td>
+      <td>${mode} · ${escapeHtml(o.settings?.copies || 1)}×</td>
       <td>${formatINR(o.totalAmount)}</td>
-      <td><span class="status-cell">${statusBadge(o.status)}${isDanger && o.id ? `<button class="icon-btn retry" type="button" title="Retry and print again" aria-label="Retry order ${escapeHtml(shortOrder(o.orderNumber))}" onclick="retryJob('${escapeHtml(o.id)}', this)"><svg class="icon"><use href="#i-refresh"/></svg></button>` : ''}</span></td>
+      <td><span class="status-cell">${statusBadge(o.status)}${isDanger && o.id ? `<button class="icon-btn retry" type="button" title="Retry and print again" aria-label="Retry order ${escapeHtml(shortOrder(o.orderNumber))}" data-order-id="${escapeHtml(o.id)}" onclick="retryJob(this.dataset.orderId, this)"><svg class="icon"><use href="#i-refresh"/></svg></button>` : ''}</span></td>
       <td>${new Date(o.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</td>
     </tr>`;
   }).join('');
@@ -2518,13 +2647,13 @@ function renderQueue(jobs) {
       </div>
       <div class="queue-meta">
         ${stateChip} ${modeChip} ${simChip}
-        <span class="queue-chip chip-bw">${j.pageCount} ${j.pageCount === 1 ? 'page' : 'pages'} × ${j.settings?.copies||1}</span>
+        <span class="queue-chip chip-bw">${escapeHtml(j.pageCount)} ${j.pageCount === 1 ? 'page' : 'pages'} × ${escapeHtml(j.settings?.copies||1)}</span>
         <span class="queue-time">${timeAgo(j.createdAt)}</span>
       </div>
       <div class="queue-actions">
-        ${needsApproval ? `<button class="btn btn-sm btn-primary" onclick="approveJob('${j.id}', this)">Approve print</button>` : ''}
-        ${isFailed ? `<button class="btn btn-sm btn-primary" onclick="retryJob('${j.id}', this)">Retry</button>` : ''}
-        ${!isPrinting ? `<button class="btn btn-sm btn-danger" onclick="cancelJob('${j.id}')">Cancel</button>` : ''}
+        ${needsApproval ? `<button class="btn btn-sm btn-primary" data-order-id="${escapeHtml(j.id)}" onclick="approveJob(this.dataset.orderId, this)">Approve print</button>` : ''}
+        ${isFailed ? `<button class="btn btn-sm btn-primary" data-order-id="${escapeHtml(j.id)}" onclick="retryJob(this.dataset.orderId, this)">Retry</button>` : ''}
+        ${!isPrinting ? `<button class="btn btn-sm btn-danger" data-order-id="${escapeHtml(j.id)}" onclick="cancelJob(this.dataset.orderId)">Cancel</button>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -2564,20 +2693,37 @@ async function cancelJob(id) {
 }
 
 // ─── History & Chart ─────────────────────────────────────────────────────────
-async function loadHistory() {
-  document.getElementById('history-table-wrap').innerHTML = '<div class="empty-state"><div class="spinner"></div><br>Loading...</div>';
-  const filters = {
-    from:   document.getElementById('filter-from').value,
-    to:     document.getElementById('filter-to').value,
+function historyFilters() {
+  const from = document.getElementById('filter-from');
+  const to = document.getElementById('filter-to');
+  to.setCustomValidity(from.value && to.value && from.value > to.value ? 'Choose an end date on or after the start date.' : '');
+  if (!from.reportValidity() || !to.reportValidity()) return null;
+  return {
+    from: from.value,
+    to: to.value,
     status: document.getElementById('filter-status').value,
     mode:   document.getElementById('filter-mode').value,
   };
+}
+
+let historyRequest = 0;
+async function loadHistory() {
+  const request = ++historyRequest;
+  const filters = historyFilters();
+  if (!filters) {
+    document.getElementById('history-table-wrap').textContent = 'Choose a valid date range.';
+    return 'error';
+  }
+  document.getElementById('history-table-wrap').innerHTML = '<div class="empty-state"><div class="spinner"></div><br>Loading...</div>';
   try {
     const data = await window.api.getHistory(filters);
+    if (request !== historyRequest) return;
+    if (data.error) throw new Error(data.error);
     const orders = data.orders || [];
     renderOrderTable('history-table-wrap', orders);
     return data._cached ? 'cached' : 'ok';
   } catch (err) {
+    if (request !== historyRequest) return;
     document.getElementById('history-table-wrap').innerHTML = emptyState('alert', escapeHtml(err.message), 'error');
     return 'error';
   }
@@ -2629,13 +2775,12 @@ function renderOrdersChart(days) {
 }
 
 async function exportCsv() {
-  const filters = {
-    from:   document.getElementById('filter-from').value,
-    to:     document.getElementById('filter-to').value,
-    status: document.getElementById('filter-status').value,
-    mode:   document.getElementById('filter-mode').value,
-  };
-  await window.api.exportHistoryCsv(filters);
+  const filters = historyFilters();
+  if (!filters) return;
+  try {
+    const result = await window.api.exportHistoryCsv(filters);
+    if (result?.error && result.error !== 'Cancelled') showToast(result.error, false);
+  } catch { showToast('Could not export order history. Try again.', false); }
 }
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
@@ -2683,9 +2828,15 @@ let bulkLoaded = false;
 const MAX_BULK = 3;
 const isBaseTier = t => (t.minPages ?? 1) <= 1;
 
+let remoteSettingsRead = 0;
+let switchRevision = 0;
 async function loadRemoteSettings() {
+  const request = ++remoteSettingsRead;
+  const revision = switchRevision;
   try {
     const remote = await window.api.getRemoteSettings();
+    if (request !== remoteSettingsRead) return;
+    if (!remote || remote.error) throw new Error(remote?.error || 'Could not load settings.');
     if (remote.pricingTiers) {
       const bw = remote.pricingTiers.find(t => t.mode === 'BW' && isBaseTier(t));
       const color = remote.pricingTiers.find(t => t.mode === 'COLOR' && isBaseTier(t));
@@ -2709,15 +2860,14 @@ async function loadRemoteSettings() {
       bulkLoaded = true;
       document.getElementById('bulk-error').textContent = '';
     }
-    if (document.getElementById('toggle-autoprint')) {
-      document.getElementById('toggle-autoprint').checked = remote.autoPrintEnabled ?? true;
-    }
-    // Show simulation toggle only for test shops
-    const simRow = document.getElementById('sim-mode-row');
-    if (simRow && remote.simulationEnabled !== undefined) {
-      simRow.style.display = '';
-      const simToggle = document.getElementById('toggle-simulation');
-      if (simToggle) simToggle.checked = remote.simulationEnabled;
+    if (revision === switchRevision && !document.querySelector('[data-saving-switch]')) {
+      const auto = document.getElementById('toggle-autoprint');
+      auto.disabled = typeof remote.autoPrintEnabled !== 'boolean';
+      auto.checked = remote.autoPrintEnabled === true;
+      const sim = document.getElementById('toggle-simulation');
+      sim.disabled = typeof remote.simulationEnabled !== 'boolean';
+      sim.checked = remote.simulationEnabled === true;
+      document.getElementById('sim-mode-row').style.display = sim.disabled ? 'none' : '';
     }
   } catch (e) {
     console.warn('Could not load remote settings', e);
@@ -2786,9 +2936,11 @@ function readBulkRows() {
 // Rupees typed by the owner: "2", "1.5", ".5" and "0,5" (comma as the decimal mark) are fine,
 // up to 2 digits of paise. Returns null for a blank field and NaN for anything else.
 function parseMoney(text) {
-  const value = String(text ?? '').trim().replace(/^₹\s*/, '').replace(',', '.');
-  if (value === '') return null;
-  return /^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(value) ? Number(value) : NaN;
+  const raw = String(text ?? '').trim();
+  if (!raw) return null;
+  const value = raw.replace(/^₹\s*/, '').replace(',', '.');
+  const price = Number(value);
+  return /^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(value) && Number.isSafeInteger(Math.round(price * 100)) ? price : NaN;
 }
 function parseWhole(text) {
   const value = String(text ?? '').trim();
@@ -2848,16 +3000,38 @@ function updateBulkUi() {
   } else example.textContent = rows.length >= MAX_BULK ? `Up to ${MAX_BULK} discounts.` : '';
 }
 
-async function saveLocalSettings() {
-  await window.api.saveSettings({
-    soundEnabled:         document.getElementById('toggle-sound').checked,
-    printerHealthEnabled: document.getElementById('toggle-printer-health').checked,
-    autoLaunch:           document.getElementById('toggle-autolaunch').checked,
-    selectedPrinter:      document.getElementById('printer-select').value,
-    colorPrinter:         document.getElementById('color-printer-select').value,
-  });
-  await refreshPrinterHealth();
-  flashSaved('local-save-status', 'Saved');
+async function saveCheckedSettings(settings) {
+  const result = await window.api.saveSettings(settings);
+  if (!result?.success) throw new Error(result?.error || 'Could not save settings. Try again.');
+  return result;
+}
+
+async function saveLocalSetting(input, key) {
+  const toggle = input.type === 'checkbox';
+  const value = toggle ? input.checked : input.value;
+  input.disabled = true;
+  try {
+    await saveCheckedSettings({ [key]: value });
+    flashSaved('local-save-status', 'Saved');
+    if (!toggle || key === 'printerHealthEnabled') void refreshPrinterHealth();
+  } catch (error) {
+    if (toggle) input.checked = !value;
+    else {
+      const saved = await window.api.getSettings().catch(() => null);
+      if (saved) input.value = saved[key] || '';
+    }
+    showToast(error.message, false);
+  } finally { input.disabled = false; }
+}
+
+async function saveSwitch(input, key) {
+  input.dataset.savingSwitch = 'true';
+  switchRevision++;
+  const value = input.checked;
+  input.disabled = true;
+  try { await saveCheckedSettings({ remote: { [key]: value } }); }
+  catch (error) { input.checked = !value; showToast(error.message, false); }
+  finally { delete input.dataset.savingSwitch; switchRevision++; input.disabled = false; }
 }
 
 let savingRemote = false;
@@ -2877,22 +3051,13 @@ async function saveRemoteSettings(source) {
   const bwVal = parseMoney(document.getElementById('price-bw').value);
   const colorVal = parseMoney(document.getElementById('price-color').value);
   for (const [value, id, label] of [[bwVal, 'price-bw', 'black & white'], [colorVal, 'price-color', 'colour']]) {
-    if (value === null || Number.isNaN(value)) {
-      showToast(`Enter the ${label} price per page as a number, for example 2 or 1.5.`, false);
+    if (!(value > 0)) {
+      showToast(`Enter a positive ${label} price per page with up to two decimal places, for example 1.50.`, false);
       document.getElementById(id).focus();
       return;
     }
   }
-  const simToggle = document.getElementById('toggle-simulation');
-  const remote = {
-    autoPrintEnabled:  document.getElementById('toggle-autoprint') ? document.getElementById('toggle-autoprint').checked : true,
-    bwPricePerPage:    bwVal,
-    colorPricePerPage: colorVal,
-  };
-  // Only include simulationEnabled if the toggle is visible (test shops only)
-  if (simToggle && document.getElementById('sim-mode-row').style.display !== 'none') {
-    remote.simulationEnabled = simToggle.checked;
-  }
+  const remote = { bwPricePerPage: bwVal, colorPricePerPage: colorVal };
   // Bulk discounts go with every save once loaded and valid. An unfinished edit is left out
   // (the saved discounts stay) unless the owner pressed Save discounts.
   if (source === 'bulk' && !bulkLoaded) {
@@ -2955,15 +3120,20 @@ async function saveRemoteSettings(source) {
 // Light is the default. The choice is cached locally so the next start paints
 // in the right theme before settings load, and saved in the agent's settings.
 function setTheme(dark, save = false) {
+  const previous = document.body.classList.contains('dark-theme');
+  if (save && previous === dark) return;
   document.body.classList.toggle('dark-theme', dark);
   try { localStorage.setItem('sip-theme', dark ? 'dark' : 'light'); } catch {}
   for (const [id, pressed] of [['theme-light', !dark], ['theme-dark', dark]]) {
     document.getElementById(id)?.setAttribute('aria-pressed', String(pressed));
   }
   if (save) {
-    window.api.saveSettings({ darkTheme: dark })
+    const buttons = ['theme-light', 'theme-dark'].map(id => document.getElementById(id));
+    buttons.forEach(button => { button.disabled = true; });
+    saveCheckedSettings({ darkTheme: dark })
       .then(() => flashSaved('local-save-status', 'Saved'))
-      .catch(() => flashSaved('local-save-status', 'Could not save'));
+      .catch(() => { setTheme(previous); flashSaved('local-save-status', 'Could not save'); })
+      .finally(() => buttons.forEach(button => { button.disabled = false; }));
   }
 }
 
@@ -2997,10 +3167,13 @@ async function openPrinterModal() {
 function closePrinterModal() {
   document.getElementById('printer-modal').hidden = true;
   document.getElementById('btn-printer-settings').focus();
+  offerExpiredTrialPlans();
 }
 
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !document.getElementById('printer-modal').hidden) closePrinterModal();
+  if (event.key !== 'Escape') return;
+  if (planPickerMode && !planBusy) closePlans();
+  else if (!document.getElementById('printer-modal').hidden) closePrinterModal();
 });
 
 // Reloads installed printers and their Windows status. Unsaved choices are kept
@@ -3090,11 +3263,15 @@ async function savePrinterModal(quiet = false) {
   const choice = printerModalChoice();
   printerModal.busy = true;
   try {
-    await window.api.saveSettings({ selectedPrinter: choice.bw, colorPrinter: choice.color });
+    await saveCheckedSettings({ selectedPrinter: choice.bw, colorPrinter: choice.color });
     printerModal.saved = { ...choice };
     if (!quiet) printerModalMessage('Saved');
     void refreshPrinterHealth();
     if (state.page === 'settings') void loadSettings();
+    return true;
+  } catch (error) {
+    printerModalMessage(error.message);
+    return false;
   } finally {
     printerModal.busy = false;
     await paintPrinterModal();
@@ -3108,7 +3285,7 @@ async function printerModalTest(variant) {
   try {
     // Test prints use the saved printers, so save the current choice first.
     const choice = printerModalChoice();
-    if (choice.bw !== printerModal.saved.bw || choice.color !== printerModal.saved.color) await savePrinterModal(true);
+    if ((choice.bw !== printerModal.saved.bw || choice.color !== printerModal.saved.color) && !await savePrinterModal(true)) return;
     const result = await window.api.printTestPage(variant);
     printerModalMessage(result.success
       ? `Sent the ${variant === 'color' ? 'colour' : 'B&W'} QR poster. Check the printer.`
@@ -3186,7 +3363,7 @@ async function downloadSettingsPoster(variant) {
 function escapeHtml(value) {
   const element = document.createElement('span');
   element.textContent = String(value);
-  return element.innerHTML;
+  return element.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function addAlert(msg, timestamp) {
@@ -3318,6 +3495,7 @@ async function init() {
     paintSyncLabel();
   } catch {}
   const auth = await window.api.getAuthState();
+  dashboardTour.configure(auth);
   document.getElementById('startup-toggle').hidden = !!auth.storePackage;
   document.getElementById('startup-settings').hidden = !auth.storePackage;
   document.getElementById('btn-check-update').hidden = !!auth.storePackage;
@@ -3327,8 +3505,8 @@ async function init() {
     document.getElementById('support-build-label').textContent = `ScanItPrintIt Support v${version}`;
     document.getElementById('support-banner').style.display = 'flex';
   }
+  document.getElementById('trial-options').dataset.support = String(auth.diagnosticsOnly);
   if (!auth.paired) {
-    document.getElementById('trial-options').dataset.support = String(auth.diagnosticsOnly);
     setTrialResume(auth.canResumeTrial);
     document.getElementById('onb-test-badge').hidden = !auth.testBuild;
     document.getElementById('main-app').style.display = 'none';
@@ -3359,8 +3537,6 @@ async function init() {
   if (!(await window.api.getAuthState()).paired) return;
   clearInterval(dashboardRefreshTimer);
   dashboardRefreshTimer = setInterval(refreshVisibleDashboard, 60_000);
-  clearInterval(trialTimer);
-  trialTimer = setInterval(paintTrialCountdown, 30000);
   await refreshDiagnostics();
   clearInterval(diagnosticRefreshTimer);
   diagnosticRefreshTimer = setInterval(refreshDiagnostics, 15000);

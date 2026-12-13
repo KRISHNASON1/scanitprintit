@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
     ];
   },
   async headers() {
-    const privatePaths = ['/login', '/owner/:path*', '/admin/:path*', '/s/:path*', '/o/:path*', '/api/:path*'];
+    const privatePaths = ['/login', '/sales/:path*', '/owner/:path*', '/admin/:path*', '/s/:path*', '/o/:path*', '/api/:path*'];
     return [{ source: '/:path*', headers: [
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

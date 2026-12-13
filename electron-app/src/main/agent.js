@@ -482,7 +482,7 @@ module.exports = {
 
   async setPrintModes(modes) {
     const chosen = ['BW', 'COLOR'].filter(mode => Array.isArray(modes) && modes.includes(mode));
-    if (!chosen.length) return { success: false, error: 'Choose black & white, colour, or both.' };
+    if (!chosen.length || modes.some(mode => !chosen.includes(mode))) return { success: false, error: 'Choose black & white, colour, or both.' };
     const result = await devicesRequest('/agent/devices', 'PATCH', { printModes: chosen, ...device() });
     // Saved locally too: each poll tells the server what this PC prints.
     if (result.success) { store?.set('printModes', chosen); scheduleQueueCheck(); }
@@ -518,6 +518,7 @@ module.exports = {
   },
 
   async pair(code) {
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) return { success: false, error: 'Enter a six-digit pairing code.' };
     try {
       const res  = await apiFetch('/agent/pair', 'POST', { code: code.trim(), ...device() });
       const data = res.json();
@@ -548,9 +549,9 @@ module.exports = {
   },
 
   async signInOnce(details) {
-    const shopId = typeof details?.shopId === 'string' ? details.shopId.trim().slice(0, 100) : '';
-    const password = typeof details?.password === 'string' ? details.password.slice(0, 200) : '';
-    if (!shopId || !password) return { success: false, error: 'Enter your Shop ID and password.' };
+    const shopId = typeof details?.shopId === 'string' ? details.shopId.trim() : '';
+    const password = typeof details?.password === 'string' ? details.password : '';
+    if (!shopId || shopId.length > 100 || !password || password.length > 200) return { success: false, error: 'Enter your Shop ID and password.' };
     try {
       const replaceDeviceId = typeof details?.replaceDeviceId === 'string' ? details.replaceDeviceId : undefined;
       const res = await apiFetch('/agent/login', 'POST', { shopId, password, ...device(), ...(replaceDeviceId ? { replaceDeviceId } : {}) });
@@ -578,7 +579,21 @@ module.exports = {
   async startTrial(details) {
     if (diagnosticsOnly) return { success: false, error: 'Open the installed shop app to start a trial.' };
     if (!store || store.get('token')) return { success: false, error: 'This app is already paired.' };
-    const resume = details?.resume === true;
+    if (!details || typeof details !== 'object' || Array.isArray(details) ||
+        ('resume' in details && typeof details.resume !== 'boolean')) {
+      return { success: false, error: 'Enter your trial details or choose Resume.' };
+    }
+    const resume = details.resume === true;
+    if (!resume && (typeof details.shopName !== 'string' || details.shopName.trim().length < 2 ||
+        details.shopName.trim().length > 100 || /[\p{Cc}\p{Cf}]/u.test(details.shopName) ||
+        typeof details.phone !== 'string' || details.phone.length > 28 ||
+        !/^\+?[0-9 ()-]+$/.test(details.phone.trim()) || !/^(?:91|0)?[6-9]\d{9}$/.test(details.phone.replace(/\D/g, '')))) {
+      return { success: false, error: 'Enter a shop name and a valid Indian mobile number.' };
+    }
+    if (!resume && 'password' in details && (typeof details.password !== 'string' ||
+        details.password.length < 8 || Buffer.byteLength(details.password) > 72)) {
+      return { success: false, error: 'Choose a password of at least 8 characters and at most 72 bytes.' };
+    }
     // A test build starts every new trial fresh, so the trial flow can be tried again on one PC.
     const originalKey = TEST_BUILD && !resume ? null : store.get('trialActivationKey');
     if (resume && !originalKey) return { success: false, error: 'Enter your shop details to start a trial.' };
@@ -588,12 +603,12 @@ module.exports = {
       const payload = resume ? { key, resume, ...device() } : {
         key,
         ...device(),
-        shopName: typeof details?.shopName === 'string' ? details.shopName.trim().slice(0, 100) : '',
-        phone: typeof details?.phone === 'string' ? details.phone.trim().slice(0, 28) : '',
+        shopName: typeof details?.shopName === 'string' ? details.shopName.trim() : '',
+        phone: typeof details?.phone === 'string' ? details.phone.trim() : '',
         // Payout details are optional during the trial.
         ...(details?.payout ? { payout: details.payout } : {}),
         // The owner's password for the Shop ID the server creates. Sent as typed, never stored here.
-        ...(typeof details?.password === 'string' && details.password ? { password: details.password.slice(0, 200) } : {}),
+        ...(typeof details?.password === 'string' && details.password ? { password: details.password } : {}),
       };
       const res = await apiFetch('/agent/trial', 'POST', payload);
       const data = res.json();
@@ -665,7 +680,27 @@ module.exports = {
     return res.json();
   },
 
+  async getPayouts(page = 1) {
+    const token = store?.get('token');
+    if (!token || !Number.isSafeInteger(page) || page < 1 || page > 107374182) {
+      return { error: 'Invalid payout request.' };
+    }
+    const res = await apiFetch('/owner/payouts?page=' + page);
+    if (store?.get('token') !== token) return { error: 'Shop changed.' };
+    if (res.status === 401) rejectPairing();
+    const data = res.json();
+    if (res.status !== 200 || data?.page !== page || !Array.isArray(data.transfers)) {
+      return { error: 'Could not load payouts.' };
+    }
+    return data;
+  },
+
   async getHistory(filters = {}) {
+    if (!filters || typeof filters !== 'object' || Array.isArray(filters) ||
+        Object.entries(filters).some(([key, value]) => !['from', 'to', 'mode', 'status', 'page'].includes(key) ||
+          (typeof value !== 'string' && !(key === 'page' && Number.isSafeInteger(value))))) {
+      return { error: 'Choose valid history filters.' };
+    }
     const params = new URLSearchParams(filters).toString();
     const res = await apiFetch(`/owner/history${params ? '?' + params : ''}`);
     return res.json();

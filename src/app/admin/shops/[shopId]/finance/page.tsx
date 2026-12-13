@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Form from 'next/form';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft, Download } from 'lucide-react';
 import { getPlatformAdmin } from '@/lib/admin-session';
@@ -13,6 +14,7 @@ import { decryptTrialPayout } from '@/lib/trial-payout';
 import AdminTrialPairing from '@/components/AdminTrialPairing';
 import AdminOwnerLogin from '@/components/AdminOwnerLogin';
 import { MarkPayoutPaid, PayoutWhatsApp } from '@/components/AdminPayoutActions';
+import { AdminHashScroll } from '@/components/AdminApp';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +25,7 @@ const orderLabels: Record<string, string> = {
 };
 
 export default async function ShopFinancePage({ params, searchParams }: {
-  params: Promise<{ shopId: string }>; searchParams: Promise<{ day?: string; orders?: string; page?: string; section?: string; contact?: string }>;
+  params: Promise<{ shopId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!await getPlatformAdmin()) redirect('/admin/sign-in');
   const { shopId } = await params;
@@ -32,7 +34,7 @@ export default async function ShopFinancePage({ params, searchParams }: {
   const today = indiaDay(now);
   const window = payoutWindow(query.day, now);
   const section = query.section === 'trials' || query.section === 'subscriptions' ? query.section : 'payouts';
-  const page = Math.max(1, Math.min(100_000, Number.parseInt(query.page ?? '', 10) || 1));
+  const page = typeof query.page === 'string' && /^[1-9]\d*$/.test(query.page) ? Math.min(100_000, Number(query.page)) : 1;
   const orderFilter = query.orders === 'day' || query.orders === 'review' ? query.orders : 'all';
   const shop = await prisma.shop.findUnique({
     where: { id: shopId }, select: {
@@ -70,10 +72,12 @@ export default async function ShopFinancePage({ params, searchParams }: {
   const payout = shop.trial?.payoutDetails ? decryptTrialPayout(shop.trial.payoutDetails, shop.trial.activationHash) : null;
   const payoutPhone = shop.payoutPhone ?? shop.trial?.phone ?? null;
   const needsFirstPayment = trial === 'active' || trial === 'expired';
+  const invalidBatch = prepared && (stats.reservedCount !== prepared.items.length || stats.reservedPaise !== prepared.amountPaise);
   const changedItems = prepared?.items.filter(({ order }) => order.status !== 'PRINTED' ||
     order.refunds.some(refund => !refund.paymentReference || refund.paymentReference === order.paymentReference)) ?? [];
 
   return <AdminFrame section={section} day={window.day}>
+    <AdminHashScroll key={JSON.stringify([shopId, window.day, orderFilter, page, query.contact])} />
     <Link className={`${styles.link} ${styles.breadcrumb}`} href={adminSectionHref(section, window.day)}><ArrowLeft size={13} /> Dashboard</Link>
     <div className={styles.heading}><div>
       <h1>{shop.name} {shop.isTestShop && <Badge>Test shop</Badge>}</h1>
@@ -94,11 +98,11 @@ export default async function ShopFinancePage({ params, searchParams }: {
         <h2>Prepare a payout</h2>
         <p className={`${styles.muted} ${styles.small}`}>Printed orders with verified live payments through the selected day. Refunds go to payment review.</p>
       </div>
-      <form className={styles.controls} key={window.day} action="#payouts">
+      <Form className={styles.controls} key={window.day} action={`${base}/finance#payouts`}>
         <input type="hidden" name="section" value={section} />
-        <label>Report day (IST)<input type="date" name="day" defaultValue={window.day} max={window.yesterday} required /></label>
+        <label>Report day (IST)<input type="date" name="day" defaultValue={window.day} max={window.today} required /></label>
         <button className={styles.button}>Apply date</button>
-      </form></div>
+      </Form></div>
       <div className={styles.formBody}>
         {payout ? <details>
           <summary>Show shop payout details</summary>
@@ -129,7 +133,8 @@ export default async function ShopFinancePage({ params, searchParams }: {
           </tr>)}</tbody></table>
         </div>
         <div className={styles.panelHeading}>
-          <MarkPayoutPaid key={prepared.id} shopId={shopId} payout={prepared} today={today} />
+          {invalidBatch ? <p className={styles.callout}>Transfer on hold. Check the report date, order amounts and refunds.</p>
+            : <MarkPayoutPaid key={prepared.id} shopId={shopId} payout={prepared} today={today} />}
           <div className={styles.rowActions}>
             <a className={styles.button} href={exportUrl + '?payout=' + prepared.id}><Download size={14} /> Batch CSV</a>
             <AdminFinanceForm shopId={shopId} payload={{ action: 'voidPayout', payoutId: prepared.id }} label="Void prepared payout"

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
+import { adminOwnerPasswordError, adminShopText } from '@/lib/admin-form-validation';
 import { prisma } from '@/lib/prisma';
 import { getPlatformAdmin } from '@/lib/admin-session';
 import { hashPassword } from '@/lib/passwords';
@@ -23,14 +25,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { name, ownerUsername, ownerPassword, plan, firstDue } = await req.json();
-
-    if (typeof name !== 'string' || !name.trim() || typeof ownerUsername !== 'string' ||
-        !ownerUsername.trim() || typeof ownerPassword !== 'string' || !ownerPassword.trim()) {
-      return NextResponse.json({ error: 'Shop name, owner username, and password are required' }, { status: 400 });
+    const body: Record<string, unknown> | null = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Enter the shop and owner details.' }, { status: 400 });
     }
+    const { ownerPassword, plan, firstDue } = body;
+    const name = adminShopText(body.name, 120);
+    const ownerUsername = adminShopText(body.ownerUsername, 100);
+    if (!name || !ownerUsername) {
+      return NextResponse.json({ error: 'Enter a shop name of up to 120 characters and an owner username of up to 100.' }, { status: 400 });
+    }
+    const passwordError = adminOwnerPasswordError(ownerPassword);
+    if (typeof ownerPassword !== 'string' || passwordError) {
+      return NextResponse.json({ error: passwordError }, { status: 400 });
+    }
+    const hasPlan = plan !== undefined && plan !== '';
     const dueAt = indiaMidnight(firstDue);
-    if (plan && (!isShopPlan(plan) || !dueAt)) {
+    if (hasPlan ? !isShopPlan(plan) || !dueAt : firstDue !== undefined && firstDue !== '') {
       return NextResponse.json({ error: 'Choose a valid plan and first payment date' }, { status: 400 });
     }
 
@@ -86,6 +97,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, shop });
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json({ error: 'That username or shop link was just taken. Review the details and try again.' }, { status: 409 });
+    }
     console.error('Shop creation error:', error);
     return NextResponse.json({ error: 'Failed to create shop' }, { status: 500 });
   }

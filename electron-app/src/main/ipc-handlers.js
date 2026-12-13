@@ -103,6 +103,7 @@ module.exports = {
     // Buys a plan for the shop this PC is signed in to, or for the saved login (signing in first).
     let planPayment = null;
     ipcMain.handle('plan:buy', async (_, plan) => {
+      if (!['MONTHLY', 'ANNUAL', 'LIFETIME'].includes(plan)) return { success: false, error: 'Choose a listed plan.' };
       if (planPayment) return { success: false, error: 'The payment window is already open.' };
       planPayment = (async () => {
         let signedIn = false;
@@ -195,16 +196,22 @@ module.exports = {
     });
 
     // ── History ───────────────────────────────────────────────────────────────
+    // Never persist transfer references or serve a cached financial balance.
+    ipcMain.handle('payouts:get', (_, page) => agent.getPayouts(page));
+
     ipcMain.handle('history:get', async (_, filters) => {
       const token = store.get('token');
       try {
         const data = await agent.getHistory(filters);
-        if (token && store.get('token') === token) store.set('historyCache', { data, cachedAt: Date.now() });
+        if (data.error) return data;
+        if (token && store.get('token') === token) store.set('historyCache', { data, filters: filters || {}, cachedAt: Date.now() });
         return data;
       } catch {
         const cache = token && store.get('token') === token && store.get('historyCache');
-        if (cache) return { ...cache.data, _cached: true, _cachedAt: cache.cachedAt };
-        throw new Error('Offline and no cached data available.');
+        if (cache?.filters && ['from', 'to', 'mode', 'status', 'page'].every(key => (cache.filters[key] || '') === (filters?.[key] || ''))) {
+          return { ...cache.data, _cached: true, _cachedAt: cache.cachedAt };
+        }
+        throw new Error('Offline. No saved history for these filters.');
       }
     });
 
@@ -256,7 +263,40 @@ module.exports = {
     });
 
     ipcMain.handle('settings:save', async (_, settings) => {
-      // Save local settings to electron-store
+      const switches = ['soundEnabled', 'printerHealthEnabled', 'darkTheme', 'autoLaunch'];
+      const printers = ['selectedPrinter', 'colorPrinter'];
+      const allowed = [...switches, ...printers, 'remote'];
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings) ||
+          !Object.keys(settings).length || Object.keys(settings).some(key => !allowed.includes(key))) {
+        return { success: false, error: 'Choose a valid setting to save.' };
+      }
+      if (switches.some(key => key in settings && typeof settings[key] !== 'boolean')) {
+        return { success: false, error: 'Switches must be on or off.' };
+      }
+      for (const key of printers) {
+        const name = settings[key];
+        if (key in settings && name !== null && name !== '' &&
+            (typeof name !== 'string' || !name.trim() || /\p{Cc}/u.test(name))) {
+          return { success: false, error: 'Choose a printer from the list.' };
+        }
+      }
+      const changedPrinters = printers.map(key => settings[key] !== store.get(key) && settings[key]).filter(Boolean);
+      if (changedPrinters.length && os.platform() === 'win32') {
+        try {
+          const installed = await mainWindow.webContents.getPrintersAsync();
+          if (changedPrinters.some(name => !installed.some(printer => printer.name === name))) {
+            return { success: false, error: 'That printer is no longer installed. Refresh the printer list.' };
+          }
+        } catch { return { success: false, error: 'Could not read the printer list. Try again.' }; }
+      }
+      let result = { success: true };
+      if ('remote' in settings) {
+        if (!settings.remote || typeof settings.remote !== 'object' || Array.isArray(settings.remote)) {
+          return { success: false, error: 'Choose valid shop settings.' };
+        }
+        result = await agent.saveSettings(settings.remote);
+        if (!result.success) return result;
+      }
       if ('selectedPrinter' in settings) store.set('selectedPrinter', settings.selectedPrinter);
       if ('colorPrinter' in settings) {
         if (settings.colorPrinter) store.set('colorPrinter', settings.colorPrinter);
@@ -269,16 +309,12 @@ module.exports = {
         if (nativeTheme) nativeTheme.themeSource = settings.darkTheme === true ? 'dark' : 'light';
       }
       if ('autoLaunch' in settings && !storePackage && !agent.isDiagnosticsOnly()) {
-        store.set('autoLaunch', settings.autoLaunch);
         const { app } = require('electron');
         app.setLoginItemSettings({ openAtLogin: settings.autoLaunch });
+        store.set('autoLaunch', settings.autoLaunch);
       }
 
-      // Save remote settings (pricing, auto-print, etc.) to backend
-      if (settings.remote) {
-        return await agent.saveSettings(settings.remote);
-      }
-      return { success: true };
+      return result;
     });
 
     ipcMain.handle('settings:openStartupApps', () => {
@@ -372,6 +408,7 @@ module.exports = {
     // ── CSV Export ────────────────────────────────────────────────────────────
     ipcMain.handle('history:exportCsv', async (_, filters) => {
       const historyData = await agent.getHistory(filters);
+      if (historyData.error) return { success: false, error: historyData.error };
       const orders = historyData.orders || [];
 
       const rows = [
@@ -387,7 +424,12 @@ module.exports = {
         ])
       ];
 
-      const csv = rows.map(r => r.join(',')).join('\n');
+      const csvCell = value => {
+        const text = String(value ?? '');
+        const safe = typeof value === 'string' && /^[\s]*[=+@-]/.test(text) ? "'" + text : text;
+        return '"' + safe.replace(/"/g, '""') + '"';
+      };
+      const csv = rows.map(row => row.map(csvCell).join(',')).join('\n');
       const { filePath } = await dialog.showSaveDialog(mainWindow, {
         defaultPath: path.join(os.homedir(), 'Desktop', `scanitprintit-orders-${Date.now()}.csv`),
         filters: [{ name: 'CSV', extensions: ['csv'] }],

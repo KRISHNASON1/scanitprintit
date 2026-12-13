@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
 import { DAY_MS, indiaDay, indiaMidnight } from '@/lib/shop-finance';
-import { trialAccessSelect, trialPrintLimit, trialPrintsUsed } from '@/lib/shop-trial';
+import { trialAccessSelect, trialPrintsUsed } from '@/lib/shop-trial';
 
 // ─── Auth helper (same as agent jobs route) ───────────────────────────────────
 async function getAgentAndShop(req: NextRequest) {
@@ -67,8 +67,7 @@ export async function GET(req: NextRequest) {
       },
       queue,
       agent: { status: 'ONLINE', lastSeenAt: now },
-      // printLimit is null for trials started under the earlier unlimited offer.
-      trial: trial ? { ...trial, serverTime: +now, printLimit: trialPrintLimit(trial), printsUsed } : null,
+      trial: trial ? { ...trial, serverTime: +now, printLimit: null, printsUsed } : null,
       // The paid plan once the trial has ended in a purchase (or for shops that never had a trial).
       plan: agent.shop.billingPlan && (!trial || trial.convertedAt)
         ? { plan: agent.shop.billingPlan, nextDueAt: agent.shop.billingDueAt }

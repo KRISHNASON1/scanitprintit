@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
+import { OrderStatus, type Prisma } from '@prisma/client';
 
 async function getAgent(req: NextRequest) {
   const authHeader = req.headers.get('authorization');
@@ -20,17 +21,29 @@ export async function GET(req: NextRequest) {
     const to     = searchParams.get('to');
     const status = searchParams.get('status');
     const mode   = searchParams.get('mode');
-    const page   = parseInt(searchParams.get('page') || '1');
-    const limit  = 100;
+    const pageText = searchParams.get('page') ?? '1';
+    const page = Number(pageText);
+    const limit = 100;
+    const validDate = (value: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+      const date = new Date(value);
+      return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+    };
+    if ((from && !validDate(from)) || (to && !validDate(to)) || (from && to && from > to)) {
+      return NextResponse.json({ error: 'Choose a valid date range, with the start date first.' }, { status: 400 });
+    }
+    if ((status && !Object.hasOwn(OrderStatus, status)) || (mode && !['BW', 'COLOR'].includes(mode)) ||
+        !/^\d+$/.test(pageText) || !Number.isSafeInteger(page) || page < 1 || (page - 1) * limit > 2147483647) {
+      return NextResponse.json({ error: 'Choose valid history filters and a positive page number.' }, { status: 400 });
+    }
 
-    const where: any = {
+    const where: Prisma.OrderWhereInput = {
       shopId: agent.shopId,
       status: { notIn: ['DRAFT', 'AWAITING_PAYMENT', 'EXPIRED'] },
     };
 
-    if (from) where.createdAt = { ...where.createdAt, gte: new Date(from) };
-    if (to)   where.createdAt = { ...where.createdAt, lte: new Date(to + 'T23:59:59') };
-    if (status) where.status = status;
+    if (from || to) where.createdAt = { ...(from && { gte: new Date(from) }), ...(to && { lte: new Date(to + 'T23:59:59.999') }) };
+    if (status) where.status = status as OrderStatus;
     if (mode) where.settings = { path: ['mode'], equals: mode };
 
     const [orders, total] = await Promise.all([

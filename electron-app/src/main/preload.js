@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('api', {
 
   // ── Dashboard ─────────────────────────────────────────────────────────────
   getDashboard: () => ipcRenderer.invoke('dashboard:get'),
+  getPayouts: (page) => ipcRenderer.invoke('payouts:get', page),
   getHistory: (filters) => ipcRenderer.invoke('history:get', filters),
   getMonthlyStats: () => ipcRenderer.invoke('stats:monthly'),
 

@@ -80,6 +80,51 @@ model Shop {
   payouts            ShopPayout[]
   billingEntries     ShopBillingEntry[]
   planPayments       ShopPlanPayment[]
+  salesAssignment    SalesShop?
+  salesCommission    SalesCommission?
+}
+
+model Salesperson {
+  id              String            @id @default(uuid())
+  name            String
+  phone           String?
+  commissionPaise Int               @default(5000)
+  createdAt       DateTime          @default(now())
+  login           SalesLogin?
+  shops           SalesShop[]
+  commissions     SalesCommission[]
+}
+
+model SalesLogin {
+  encryptedPassword String?
+  salespersonId String      @id
+  username      String      @unique
+  passwordHash  String
+  version       String      @default(uuid())
+  salesperson   Salesperson @relation(fields: [salespersonId], references: [id], onDelete: Cascade)
+}
+
+model SalesShop {
+  shopId         String      @id
+  salespersonId String
+  assignedAt    DateTime    @default(now())
+  shop          Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  salesperson   Salesperson @relation(fields: [salespersonId], references: [id], onDelete: Restrict)
+
+  @@index([salespersonId])
+}
+
+model SalesCommission {
+  shopId         String      @id
+  salespersonId  String
+  amountPaise    Int
+  reference      String
+  recordedAt     DateTime    @default(now())
+  recordedBy     String
+  shop           Shop        @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  salesperson    Salesperson @relation(fields: [salespersonId], references: [id], onDelete: Restrict)
+
+  @@index([salespersonId, recordedAt])
 }
 
 model ShopTrial {

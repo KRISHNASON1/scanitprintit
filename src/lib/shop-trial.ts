@@ -17,16 +17,7 @@ export function trialState(trial: TrialAccess | null | undefined, now = new Date
   return trial.endsAt > now ? 'active' : 'expired';
 }
 
-/**
- * The trial's page limit, or null for none. Free trials print without a limit: the 10-page cap
- * added on 2026-12-04 was lifted on 2026-12-07, for running trials too. The order route keeps its
- * limit check, so a cap can come back by changing only this function.
- */
-export function trialPrintLimit(_trial: { startedAt: Date; endsAt: Date }): number | null {
-  return null;
-}
-
-// Orders that never reached the printer queue do not use up trial pages.
+// Count pages from orders submitted to the print queue.
 const uncountedTrialStatuses: OrderStatus[] = ['DRAFT', 'AWAITING_PAYMENT', 'CANCELLED', 'CANCELLED_REFUNDED', 'EXPIRED'];
 
 /** Pages (copies included) the shop has sent to its printer queue. */

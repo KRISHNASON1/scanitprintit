@@ -11,7 +11,7 @@ function load(relative, overrides = {}) {
   const file = path.join(root, relative);
   const localRequire = createRequire(file);
   const loadedModule = { exports: {} };
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   vm.runInNewContext(code, { module: loadedModule, exports: loadedModule.exports, require: name => Object.hasOwn(overrides, name) ? overrides[name] : name.startsWith('@/') ? load('src/' + name.slice(2) + '.ts') : localRequire(name), process, console, Buffer, URL, Request, Response, Date, TextEncoder }, { filename: file });
   return loadedModule.exports;
 }
@@ -21,6 +21,254 @@ const fixture = () => ({ id: crypto.randomUUID(), timestamp: new Date().toISOStr
 function request(body, token = 'valid') { return new Request('http://localhost/api/agent/diagnostics', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) }); }
 
 const shopTrialAccess = load('src/lib/shop-trial.ts', { './shop-finance': load('src/lib/shop-finance.ts') });
+
+test('sales commissions require a current paid subscription and can only be recorded once per shop', async () => {
+  const { DEFAULT_COMMISSION_PAISE, activeSalesPlan, salesShopSelect } = load('src/lib/salesmen.ts');
+  assert.equal(DEFAULT_COMMISSION_PAISE, 5000);
+  const now = new Date('2026-12-12T08:00:00Z');
+  const billing = salesShopSelect(now).billingEntries.where;
+  assert.equal(billing.amountPaise.gt, 0);
+  assert.equal(billing.AND[1].OR[0].nextDueAt.gt.toISOString(), '2026-12-11T18:30:00.000Z');
+  const shop = { status: 'ACTIVE', isTestShop: false, trial: null, billingEntries: [], salesCommission: null };
+  assert.equal(activeSalesPlan(shop), null);
+  assert.equal(activeSalesPlan({ ...shop, billingEntries: [{ plan: 'LIFETIME' }], isTestShop: true }), null);
+  assert.equal(activeSalesPlan({ ...shop, billingEntries: [{ plan: 'MONTHLY' }], trial: { convertedAt: null } }), null);
+
+  let admin = null;
+  let salespersonId = 'first';
+  let writes = 0;
+  const options = {
+    '@/lib/admin-session': { getPlatformAdmin: async () => admin },
+    '@/lib/shop-trial': shopTrialAccess,
+    'next/cache': { revalidatePath() {} },
+    '@/lib/prisma': { prisma: { $transaction: async callback => callback({
+      $queryRaw: async () => [{ id: 'shop-1' }],
+      salesShop: { findUnique: async () => ({ salespersonId, salesperson: { commissionPaise: 5000 }, shop }) },
+      salesCommission: { create: async ({ data }) => { writes++; shop.salesCommission = data; } },
+    }) } },
+  };
+  const { saveSalesmen } = load('src/app/admin/salesmen-actions.ts', options);
+  const record = (id, amount = '5000') => saveSalesmen({}, new Map(Object.entries({
+    action: 'record', shopId: 'shop-1', salespersonId: id, reference: 'UTR-1234', expectedPaise: amount,
+  })));
+  assert.match((await record('first')).error, /Sign in/);
+  admin = { id: 'admin-1' };
+  assert.match((await record('first')).error, /active paid subscription/);
+  shop.billingEntries = [{ plan: 'MONTHLY' }];
+  assert.match((await record('first', '4900')).error, /amount changed/);
+  assert.match((await record('first')).message, /recorded/);
+  assert.equal(shop.salesCommission.amountPaise, 5000);
+  assert.match((await record('first')).error, /already been recorded/);
+  salespersonId = 'second';
+  assert.match((await record('second')).error, /already been recorded/);
+  assert.equal(writes, 1);
+});
+
+test('each admin register loads only its own report queries', async () => {
+  const now = new Date('2026-12-12T08:00:00Z');
+  const finance = load('src/lib/shop-finance.ts');
+  const window = finance.payoutWindow(undefined, now);
+  const queries = [];
+  const shop = { id: 'shop-1', createdAt: now, agents: [{ status: 'ONLINE', lastSeenAt: now }] };
+  const loadRows = (query, rows) => async () => { queries.push(query); return rows; };
+  const { loadAdminRegister } = load('src/lib/admin-register.ts', {
+    '@/lib/admin-finance': {
+      emptyFinanceStats: { orders: 0, eligiblePaise: 0 },
+      orderActivityStats: loadRows('activity', [{ shopId: shop.id, orders: 2 }]),
+      orderFinanceStats: loadRows('payout totals', [{ shopId: shop.id, eligiblePaise: 400 }]),
+    },
+    '@/lib/prisma': { prisma: {
+      shop: { findMany: async ({ select }) => { queries.push('shops'); return [select.agents ? shop : { ...shop, agents: undefined }]; } },
+      shopBillingEntry: { aggregate: loadRows('subscription total', { _sum: { amountPaise: 30000 } }) },
+      shopPayout: {
+        groupBy: async ({ where }) => {
+          assert.equal(where.status, 'PAID');
+          return loadRows('paid total', [{ shopId: shop.id, _sum: { amountPaise: 1000 } }])();
+        },
+        findMany: loadRows('settlements', [{ shopId: shop.id, status: 'PREPARED', amountPaise: 900 }]),
+      },
+    } },
+  });
+  const subscriptions = await loadAdminRegister('subscriptions', window, now);
+  assert.deepEqual(queries.splice(0), ['shops', 'subscription total']);
+  assert.equal(subscriptions.subscriptionTotal, 30000);
+  const activity = await loadAdminRegister('shops', window, now);
+  assert.deepEqual(queries.splice(0), ['shops', 'activity']);
+  assert.equal(activity.shops[0].online, true);
+  assert.equal(activity.shops[0].stats.orders, 2);
+  const payouts = await loadAdminRegister('payouts', window, now);
+  assert.deepEqual(queries, ['shops', 'payout totals', 'paid total', 'settlements']);
+  assert.equal(payouts.shops[0].preparedPaise, 900);
+  assert.equal(payouts.shops[0].paidOutPaise, 1000);
+  assert.equal(payouts.shops[0].stats.eligiblePaise, 400);
+});
+
+test('admin streams the destination while its register is still loading', { timeout: 5000 }, async () => {
+  const { createElement } = require('react');
+  const { renderToPipeableStream } = require('react-dom/server');
+  const { PassThrough } = require('node:stream');
+  const { promise: register, resolve: finishReport } = Promise.withResolvers();
+  const { default: Page } = load('src/app/admin/page.tsx', {
+    '@/components/AdminFinanceShared': {
+      AdminFrame: ({ section, children }) => createElement('main', { 'data-section': section }, children),
+      AdminPageLoading: ({ title }) => createElement('h1', null, 'Loading ' + title),
+      adminSections: { subscriptions: { label: 'Subscriptions' } },
+    },
+    '@/components/PlatformAdminUI': ({ subscriptionTotal }) => createElement('p', null, 'Receipts loaded ' + subscriptionTotal),
+    '@/components/AdminTrials': () => null,
+    '@/components/AdminSalesmen': () => null,
+    '@/lib/admin-session': { getPlatformAdmin: async () => ({ id: 'admin-1' }) },
+    '@/lib/admin-register': { loadAdminRegister: () => register },
+  });
+  const element = await Page({ searchParams: Promise.resolve({ view: 'subscriptions' }) });
+  const output = new PassThrough();
+  const stream = renderToPipeableStream(element);
+  stream.pipe(output);
+  let html = '';
+  try {
+    for await (const data of output) {
+      html += data.toString();
+      if (html.includes('Loading Subscriptions')) finishReport({ shops: [], subscriptionTotal: 30000 });
+    }
+    assert.match(html, /<main data-section="subscriptions">/);
+    assert.ok(html.indexOf('Loading Subscriptions') < html.indexOf('Receipts loaded 30000'));
+  } finally {
+    stream.abort();
+  }
+});
+
+test('admin shop settings reject invalid edits and only replace the submitted price', async () => {
+  let admin = { id: 'admin-1' };
+  let transactions = 0;
+  const shop = {
+    id: 'shop-1', status: 'ACTIVE', autoPrintEnabled: true, isTestShop: false, simulationEnabled: false,
+    pricingTiers: [
+      { mode: 'BW', minPages: 1, pricePerPage: 5 },
+      { mode: 'COLOR', minPages: 1, pricePerPage: 10 },
+      { mode: 'BW', minPages: 100, pricePerPage: 3 },
+    ],
+  };
+  const tx = {
+    $queryRaw: async () => [shop],
+    shop: {
+      update: async ({ data }) => Object.assign(shop, data),
+      findUniqueOrThrow: async () => shop,
+    },
+    shopPricingTier: {
+      deleteMany: async ({ where }) => {
+        shop.pricingTiers = shop.pricingTiers.filter(tier => tier.minPages > where.minPages.lte || !where.mode.in.includes(tier.mode));
+      },
+      createMany: async ({ data }) => shop.pricingTiers.push(...data),
+    },
+  };
+  const route = load('src/app/api/admin/shops/[shopId]/settings/route.ts', {
+    '@/lib/admin-session': { getPlatformAdmin: async () => admin },
+    '@/lib/prisma': { prisma: { $transaction: async callback => { transactions++; return callback(tx); } } },
+  });
+  const patch = body => route.PATCH(new Request('https://example.test/api/admin/shops/shop-1/settings', {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }), { params: Promise.resolve({ shopId: shop.id }) });
+
+  admin = null;
+  assert.equal((await patch({ autoPrintEnabled: false })).status, 401);
+  admin = { id: 'admin-1' };
+  for (const body of [null, {}, [], { price: 5 }, { status: 'UNKNOWN' }, { isTestShop: 'false' },
+    { autoPrintEnabled: false, bwPricePerPage: '5oops' }, { bwPricePerPage: '' },
+    { colorPricePerPage: -1 }, { colorPricePerPage: 1.001 }]) {
+    assert.equal((await patch(body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal(transactions, 0);
+  assert.equal((await patch({ simulationEnabled: true, autoPrintEnabled: false })).status, 400);
+  assert.equal(shop.autoPrintEnabled, true);
+
+  const changed = await patch({ status: 'SUSPENDED', autoPrintEnabled: false, bwPricePerPage: '4.25' });
+  assert.equal(changed.status, 200);
+  assert.deepEqual((await changed.json()).settings, {
+    status: 'SUSPENDED', autoPrintEnabled: false, isTestShop: false, simulationEnabled: false,
+    bwPricePerPage: 4.25, colorPricePerPage: 10,
+  });
+  assert.equal(shop.pricingTiers.find(tier => tier.minPages === 100).pricePerPage, 3);
+  assert.equal((await patch({ isTestShop: true, simulationEnabled: true })).status, 200);
+  assert.equal(shop.simulationEnabled, true);
+  assert.equal((await patch({ isTestShop: false })).status, 200);
+  assert.equal(shop.simulationEnabled, false);
+});
+
+test('admin onboarding validates and normalizes shop and owner details before saving', async () => {
+  let reads = 0;
+  let saved;
+  const route = load('src/app/api/admin/shops/route.ts', {
+    '@/lib/admin-session': { getPlatformAdmin: async () => ({ id: 'admin-1' }) },
+    '@/lib/shop-trial': shopTrialAccess,
+    '@/lib/passwords': { hashPassword: async value => `hash:${value}` },
+    '@/lib/prisma': { prisma: {
+      user: { findUnique: async () => { reads++; return null; } },
+      shop: { findUnique: async () => null, create: async ({ data }) => { saved = data; return { id: 'new-shop' }; } },
+    } },
+  });
+  const post = body => route.POST(new Request('https://example.test/api/admin/shops', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body,
+  }));
+  const details = { name: '  Copy Centre  ', ownerUsername: '  copy-centre  ', ownerPassword: 'secret123' };
+  assert.equal((await post('{')).status, 400);
+  for (const invalid of [{ name: '   ' }, { ownerUsername: 'x'.repeat(101) },
+    { ownerPassword: 'short' }, { ownerPassword: 'अ'.repeat(25) }, { plan: false },
+    { plan: 'MONTHLY', firstDue: '2026-02-30' }]) {
+    assert.equal((await post(JSON.stringify({ ...details, ...invalid }))).status, 400);
+  }
+  assert.equal(reads, 0);
+  assert.equal((await post(JSON.stringify(details))).status, 200);
+  assert.equal(saved.name, 'Copy Centre');
+  assert.equal(saved.user.create.username, 'copy-centre');
+  assert.equal(saved.user.create.password, 'hash:secret123');
+});
+
+test('admin payout confirmations require the original amount even on a retry', async () => {
+  const finance = load('src/lib/shop-finance.ts');
+  const date = finance.indiaDay();
+  let transactions = 0;
+  const route = load('src/app/api/admin/shops/[shopId]/finance/route.ts', {
+    '@/lib/admin-session': { getPlatformAdmin: async () => ({ id: 'admin-1' }) },
+    '@/lib/admin-finance': {}, '@/lib/cashfree-payment': {}, '@/lib/payout-receipt': {},
+    '@/lib/shop-trial': shopTrialAccess,
+    '@/lib/prisma': { prisma: { $transaction: async callback => {
+      transactions++;
+      return callback({
+        $queryRaw: async () => [{ id: 'shop-1' }],
+        shop: { findUniqueOrThrow: async () => ({}) },
+        shopPayout: { findFirst: async () => ({
+          status: 'PAID', throughDate: finance.indiaMidnight(date), transferredAt: finance.indiaMidnight(date),
+          transferReference: 'UTR-100', amountPaise: 1250,
+        }) },
+      });
+    } } },
+  });
+  const post = body => route.POST(new Request('https://example.test/api/admin/shops/shop-1/finance', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }), { params: Promise.resolve({ shopId: 'shop-1' }) });
+  assert.equal((await post({ action: 'preparePayout', day: date, scope: 'invalid' })).status, 400);
+  assert.equal((await post({ action: 'unknown' })).status, 400);
+  assert.equal(transactions, 0);
+  const body = { action: 'recordPayout', payoutId: 'payout-1', date, reference: 'UTR-100' };
+  assert.equal((await post({ ...body, confirmAmount: 1200 })).status, 400);
+  assert.equal((await post({ ...body, confirmAmount: 1250 })).status, 200);
+});
+
+test('history rejects invalid filters before querying orders', async () => {
+  let reads = 0;
+  const history = load('src/app/api/owner/history/route.ts', {
+    '@/lib/prisma': { prisma: { agent: { findFirst: async () => agent },
+      order: { findMany: async () => { reads++; return []; }, count: async () => 0 } } },
+  });
+  const get = query => history.GET(new Request('http://localhost/api/owner/history?' + query, { headers: { authorization: 'Bearer test' } }));
+  for (const query of ['from=2026-02-30', 'to=invalid', 'from=2026-12-10&to=2026-12-09', 'status=unknown',
+    'mode=unknown', 'page=0', 'page=2abc', 'page=99999999999']) {
+    assert.equal((await get(query)).status, 400, query);
+  }
+  assert.equal(reads, 0);
+  assert.equal((await get('from=2024-02-29&to=2024-03-01&status=PRINTED&mode=COLOR&page=2')).status, 200);
+  assert.equal(reads, 1);
+});
 
 test('trial signup encrypts the chosen payout details and supports legacy signup and resume', async t => {
   const env = {
@@ -992,4 +1240,424 @@ test('a trial shop gets its Shop ID and password only after paying, and only onc
   // A second try cannot replace the login.
   assert.equal((await send('Another-Pass-2')).status, 409);
   assert.equal(created.length, 1);
+});
+
+test('payout cutoff defaults to today in IST, carries over at midnight and rejects future windows', () => {
+  const { payoutWindow } = load('src/lib/shop-finance.ts');
+  const before = new Date('2026-12-11T18:29:59.999Z');
+  const after = new Date('2026-12-11T18:30:00.000Z');
+  assert.equal(payoutWindow(undefined, before).day, '2026-12-11');
+  assert.equal(+payoutWindow(undefined, before).end, +after);
+  assert.equal(+payoutWindow(undefined, after).start, +after);
+  assert.equal(payoutWindow('2026-12-13', after).day, '2026-12-12');
+  assert.equal(payoutWindow('2026-12-10', after).day, '2026-12-10');
+});
+
+test('payout register shows saved destinations only for payouts and rejects mismatched ciphertext', async t => {
+  const previous = process.env.TRIAL_PAYOUT_KEY;
+  process.env.TRIAL_PAYOUT_KEY = crypto.randomBytes(32).toString('hex');
+  t.after(() => { if (previous) process.env.TRIAL_PAYOUT_KEY = previous; else delete process.env.TRIAL_PAYOUT_KEY; });
+  const { encryptTrialPayout } = load('src/lib/trial-payout.ts');
+  const bank = { method: 'bank', accountHolder: 'Example', accountNumber: '00123456', ifsc: 'TEST0123456' };
+  const upi = { method: 'upi', upiId: 'example@bank' };
+  const now = new Date();
+  const finance = load('src/lib/shop-finance.ts');
+  const shops = [bank,upi,bank,null].map((details,i) => ({
+    id: 's' + i, createdAt: now, agents: [], trial: {
+      activationHash: 'shop' + i, payoutDetails: details ? encryptTrialPayout(details, i === 2 ? 'wrong' : 'shop' + i) : null,
+    },
+  }));
+  const { loadAdminRegister } = load('src/lib/admin-register.ts', {
+    '@/lib/admin-finance': { emptyFinanceStats: {}, orderActivityStats: async () => [], orderFinanceStats: async () => [] },
+    '@/lib/prisma': { prisma: {
+      shop: { findMany: async () => shops }, shopPayout: { groupBy: async () => [], findMany: async () => [] },
+      shopBillingEntry: { aggregate: async () => null },
+    } },
+  });
+  const get = async view => (await loadAdminRegister(view,finance.payoutWindow(undefined,now),now)).shops;
+  for (const view of ['shops','subscriptions']) assert((await get(view)).every(s => s.payoutAccount === null));
+  const rows = await get('payouts');
+  assert.deepEqual({...rows[0].payoutAccount},bank);
+  assert.deepEqual({...rows[1].payoutAccount},upi);
+  assert.equal(rows[2].payoutAccount,null);
+  assert.equal(rows[2].accountUnavailable,true);
+  assert.equal(rows[3].accountUnavailable,false);
+  assert(!JSON.stringify(rows).includes('activationHash'));
+});
+
+test('admin rows render full saved bank or UPI details and a clear button showing the exact balance', () => {
+  const { renderToStaticMarkup: render } = require('react-dom/server');
+  const { createElement } = require('react');
+  const { PayoutAccount, PayoutRegisterAction } = load('src/components/AdminPayoutActions.tsx', {
+    './admin-finance.module.css': {}, './AdminFinanceShared': {},
+    './AdminFinanceForm': ({label}) => createElement('button',null,label), '@/lib/payout-receipt': {},
+  });
+  const bank = render(PayoutAccount({ account:{method:'bank',accountHolder:'Example & Co',accountNumber:'00123456',ifsc:'TEST0123456'} }));
+  for (const value of ['Example &amp; Co','00123456','TEST0123456']) assert(bank.includes(value));
+  assert(!bank.includes('Show details'));
+  assert(render(PayoutAccount({ account:{method:'upi',upiId:'shop@bank'} })).includes('shop@bank'));
+  const clear = available => render(PayoutRegisterAction({ shopId:'s',available }));
+  assert.match(clear(0),/disabled=""[^>]*>Clear payout · ₹0.00/);
+  assert.match(clear(12345),/Clear payout · ₹123.45/);
+});
+
+// Set PGLITE_MODULE to an installed @electric-sql/pglite package. Runs only in an ephemeral database.
+test('payout ledger rolls forward and Done settles the locked snapshot only', { skip: !process.env.PGLITE_MODULE }, async t => {
+  const { PGlite } = require(process.env.PGLITE_MODULE);
+  // Prisma stores timestamps without a time zone in UTC. Match its date parser on a non-UTC Mac.
+  const db = new PGlite({ parsers: { 1114: value => new Date(value.replace(' ', 'T') + 'Z') } });
+  t.after(() => db.close());
+  const { Prisma } = require('@prisma/client');
+  const finance = load('src/lib/shop-finance.ts');
+  const now = new Date();
+  const window = finance.payoutWindow(undefined, now);
+  const yesterday = finance.indiaDay(+window.start - 1);
+  await db.exec(`
+    CREATE TABLE "Shop" (id text PRIMARY KEY, "isTestShop" boolean DEFAULT false);
+    CREATE TABLE "Order" (id text PRIMARY KEY, "shopId" text, "orderNumber" text, "pageCount" int DEFAULT 1,
+      status text DEFAULT 'PRINTED', "totalAmount" float8 DEFAULT 20, "printSubtotal" float8 DEFAULT 12.34,
+      "paymentReference" text DEFAULT 'txn', "cashfreeOrderId" text);
+  `);
+  await db.exec(fs.readFileSync(path.join(root, 'scripts/sql/admin-finance.sql'), 'utf8'));
+  await db.exec(`INSERT INTO "Shop" VALUES ('s',false),('b',false),('test',true)`);
+  const add = (id, shopId = 's', paidAt = window.start, printedAt = window.start) => db.query(`
+    INSERT INTO "Order" (id,"shopId","paidAt","printedAt","paymentEnvironment","paymentIsTest")
+    VALUES ($1,$2,$3,$4,'PRODUCTION',false)`, [id, shopId, paidAt, printedAt]);
+  const prior = new Date(+window.start - 1);
+  await add('older','s',prior,prior);
+  await add('late','s',prior);
+  await add('today');
+  await add('other','b');
+  await add('test-shop','test');
+  for (const id of ['refunded','test','sandbox','sim','pending','missing']) await add(id);
+  await db.exec(`
+    UPDATE "Order" SET "paymentIsTest" = true WHERE id='test';
+    UPDATE "Order" SET "paymentEnvironment"='SANDBOX' WHERE id='sandbox';
+    UPDATE "Order" SET status='SIMULATED_PRINTED' WHERE id='sim';
+    UPDATE "Order" SET status='PRINTING' WHERE id='pending';
+    UPDATE "Order" SET "paymentReference"=NULL WHERE id='missing';
+    INSERT INTO "OrderRefund" VALUES ('r1','refunded',NULL,20,now());
+  `);
+  const raw = client => async (strings, ...args) => {
+    const sql = Prisma.sql(strings,...args);
+    return (await client.query(sql.text,sql.values)).rows;
+  };
+  const prisma = { $queryRaw: raw(db), $transaction: run => db.transaction(async tx => run({
+    $queryRaw: raw(tx),
+    shop: { findUniqueOrThrow: async () => ({}) },
+    shopPayout: {
+      findFirst: async ({where}) => {
+        const result = await tx.query(`SELECT p.*, (SELECT count(*)::int FROM "ShopPayoutItem" WHERE "payoutId"=p.id) AS n
+          FROM "ShopPayout" p WHERE "shopId"=$1 AND (${where.id ? 'id' : 'status'}=$2)`,[where.shopId,where.id ?? where.status]);
+        const row = result.rows[0];
+        return row && { ...row, _count: { items: row.n } };
+      },
+      create: async ({data}) => {
+        const id = crypto.randomUUID();
+        const items = data.items.createMany.data;
+        await tx.query(`INSERT INTO "ShopPayout" (id,"shopId","throughDate","amountPaise","createdBy") VALUES ($1,$2,$3,$4,$5)`,
+          [id,data.shopId,data.throughDate,data.amountPaise,data.createdBy]);
+        await tx.query(`INSERT INTO "ShopPayoutItem" SELECT $1, x."orderId", x."amountPaise" FROM jsonb_to_recordset($2::jsonb) AS x("orderId" text,"amountPaise" int)`,[id,JSON.stringify(items)]);
+        return { ...data, id, _count: { items: items.length } };
+      },
+      update: async ({where}) => tx.query(`UPDATE "ShopPayout" SET status='VOID' WHERE id=$1`,[where.id]),
+      updateMany: async ({where,data}) => ({ count: (await tx.query(`UPDATE "ShopPayout" SET status=$1,"transferredAt"=$2,"transferReference"=$3,
+        "closedAt"=$4,"closedBy"=$5 WHERE id=$6 AND "shopId"=$7 AND status=$8`,
+        [data.status,data.transferredAt,data.transferReference,data.closedAt,data.closedBy,where.id,where.shopId,where.status])).affectedRows }),
+    },
+  })) };
+  const ledger = load('src/lib/admin-finance.ts', { './prisma': { prisma }, './shop-finance': finance });
+  const auth = load('src/lib/agent-auth.ts', { '@/lib/prisma': { prisma: { agent: {
+    findFirst: async ({ where }) => {
+      const shopId = ['s','b','empty'].find(id => crypto.createHash('sha256').update(id).digest('hex') === where.tokenHash);
+      return shopId ? { shopId } : null;
+    },
+  } } } });
+  const payouts = load('src/app/api/owner/payouts/route.ts', {
+    '@/lib/prisma': { prisma }, '@/lib/agent-auth': auth, '@/lib/admin-finance': ledger, '@/lib/shop-finance': finance,
+  });
+  const view = async (token = 's', page = '1', status = 200) => {
+    const res = await payouts.GET(new Request('https://example.test/api/owner/payouts?shopId=s&page=' + page,
+      { headers: token ? { authorization: 'Bearer ' + token } : {} }));
+    assert.equal(res.status, status);
+    assert.match(res.headers.get('cache-control'), /no-store/);
+    return res.json();
+  };
+  assert.equal(payouts.POST, undefined);
+  await view('', '1', 401);
+  await view('invalid', '1', 401);
+  await view('s', '0', 400);
+  await view('s', '1.5', 400);
+  await view('s', '999999999', 400);
+  assert.equal((await view('empty')).outstandingPaise, 0);
+  let admin = { id: 'admin' };
+  const { POST } = load('src/app/api/admin/shops/[shopId]/finance/route.ts', {
+    '@/lib/admin-session': { getPlatformAdmin: async () => admin }, '@/lib/prisma': { prisma },
+    '@/lib/admin-finance': ledger, '@/lib/cashfree-payment': {}, '@/lib/payout-receipt': {}, '@/lib/shop-trial': shopTrialAccess,
+  });
+  const send = async (body, shopId = 's', status = 200) => {
+    const response = await POST(new Request('https://example.test/api/admin/shops/' + shopId + '/finance', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }), { params: Promise.resolve({ shopId }) });
+    assert.equal(response.status,status,await response.text());
+  };
+  const stats = async (id = 's', day = window.day) => (await ledger.orderFinanceStats(finance.payoutWindow(day,now),now,id))[0];
+  const open = async id => (await db.query(`SELECT id FROM "ShopPayout" WHERE "shopId"=$1 AND status='PREPARED'`,[id])).rows[0].id;
+  const review = { action: 'preparePayout', day: window.day, scope: 'balance', expectedPaise: '3702' };
+  assert.equal((await stats('test')).outstandingPaise,0);
+  assert.equal((await stats('s',yesterday)).outstandingPaise,1234);
+  assert.equal((await stats()).dayEarnedPaise,2468);
+  assert.equal((await stats()).outstandingPaise,3702);
+  await send(review,'test',409);
+  await send({...review, expectedPaise:'3699'},'s',409);
+  await send(review);
+  await send(review,'s',409);
+  assert.equal((await stats()).reservedPaise,3702);
+  assert.equal((await stats()).outstandingPaise,3702);
+  const held = await view();
+  assert.deepEqual(held, { day: window.day, page: 1, pageSize: 20, total: 0, earlierPaise: 1234, todayPaise: 2468,
+    outstandingPaise: 3702, inReviewPaise: 3702, sentPaise: 0, transfers: [] });
+  await add('during-review');
+  const done = { action:'recordPayout', payoutId:await open('s'), date:window.day, confirmAmount:3702, reference:'Utr-123' };
+  admin = null;
+  await send(done,'s',401);
+  admin = { id:'admin' };
+  await send(done,'b',404);
+  await send({...done,confirmAmount:3701},'s',400);
+  await send({...done,date:yesterday},'s',400);
+  await Promise.all([send(done),send(done)]);
+  const cleared = await view();
+  assert.equal(cleared.outstandingPaise, 1234);
+  assert.equal(cleared.inReviewPaise, 0);
+  assert.equal(cleared.earlierPaise, 0);
+  assert.equal(cleared.sentPaise, 3702);
+  assert.deepEqual(cleared.transfers, [{ amountPaise: 3702, orders: 3, reference: 'UTR-123', transferDay: window.day, throughDay: window.day }]);
+  assert.deepEqual((await view('b')).transfers, []);
+  await view('s','2',404);
+  await send({...done,reference:'other'},'s',409);
+  await send({action:'voidPayout',payoutId:done.payoutId},'s',409);
+  assert.equal((await stats()).dayEarnedPaise,3702);
+  assert.equal((await stats()).outstandingPaise,1234);
+  assert.equal((await stats('b')).outstandingPaise,1234);
+  await send({...review,expectedPaise:'1234'},'b');
+  await send({...done,payoutId:await open('b'),confirmAmount:1234,reference:'UTR 123'},'b',409);
+  await send({...review,expectedPaise:'1234'});
+  const last = {...done,payoutId:await open('s'),confirmAmount:1234,reference:'R-456'};
+  await db.exec(`UPDATE "Order" SET "printSubtotal"=10 WHERE id='during-review'`);
+  await send(last,'s',409);
+  await db.exec(`UPDATE "Order" SET "printSubtotal"=12.34 WHERE id='during-review';
+    INSERT INTO "OrderRefund" VALUES ('r2','during-review','txn',250,now())`);
+  await send(last,'s',409);
+  await send({action:'voidPayout',payoutId:last.payoutId});
+  assert.equal((await stats()).outstandingPaise,0);
+  await db.query(`INSERT INTO "Order" (id,"shopId","paidAt","printedAt","paymentEnvironment","paymentIsTest")
+    SELECT 'bulk'||n,'s',$1,$1,'PRODUCTION',false FROM generate_series(1,251) n`,[window.start]);
+  await send({...review,expectedPaise:String(251*1234)});
+  assert.equal((await stats()).reservedCount,251);
+  await send({...done,payoutId:await open('s'),confirmAmount:251*1234,reference:'UTR-789'});
+  assert.equal((await stats()).outstandingPaise,0);
+
+  // A reviewed, unpaid batch from yesterday may be combined only after explicit confirmation.
+  await add('previous-day','s',prior,prior);
+  await send({...review,day:yesterday,expectedPaise:'1234'});
+  const oldId = await open('s');
+  await add('new-day');
+  const combined = {...review,replacePayoutId:oldId,expectedPaise:'2468'};
+  await send({...combined,expectedPaise:'1234'},'s',409);
+  assert.equal(await open('s'),oldId);
+  await send(combined);
+  const newId = await open('s');
+  assert.notEqual(newId,oldId);
+  assert.equal((await stats()).reservedPaise,2468);
+  await send(combined,'s',409);
+  await send({...done,payoutId:oldId,reference:'UTR-880',confirmAmount:1234},'s',409);
+  await send({...done,payoutId:newId,reference:'UTR-881',confirmAmount:2468});
+  assert.equal((await stats()).outstandingPaise,0);
+  const settled = await view();
+  assert.equal(settled.outstandingPaise, 0);
+  assert.deepEqual(settled.transfers.map(t => t.reference), ['UTR-881','UTR-789','UTR-123']);
+  await db.query(`INSERT INTO "ShopPayout" (id,"shopId",status,"throughDate","amountPaise","createdBy","transferReference","transferredAt","closedAt","closedBy")
+    SELECT 'past-'||n,'s','PAID',$1,100,'private-admin','B-'||n,$1,now()-interval '2 days','private-admin' FROM generate_series(1,20) n`, [window.start]);
+  const first = await view();
+  const second = await view('s','2');
+  assert.equal(first.total,23);
+  assert.equal(first.transfers.length,20);
+  assert.equal(second.transfers.length,3);
+  assert.equal(second.sentPaise,settled.sentPaise+2000);
+  assert.equal(new Set([...first.transfers,...second.transfers].map(t => t.reference)).size,23);
+  await send({...combined,replacePayoutId:newId},'s',409);
+  assert.equal((await stats()).outstandingPaise,0);
+});
+
+// Set PGLITE_MODULE and PGLITE_ADAPTER to @electric-sql/pglite and pglite-prisma-adapter.
+// Only the isolated, in-memory database below is used.
+test('sales assignment, sign-in, commission attribution, isolation and revocation', {
+  skip: !process.env.PGLITE_MODULE || !process.env.PGLITE_ADAPTER,
+}, async t => {
+  const { PGlite } = require(process.env.PGLITE_MODULE);
+  const { PrismaPGlite } = require(process.env.PGLITE_ADAPTER);
+  const { PrismaClient } = require('@prisma/client');
+  const db = new PGlite();
+  const prisma = new PrismaClient({ adapter: new PrismaPGlite(db) });
+  const old = { SALES_CREDENTIALS_KEY: process.env.SALES_CREDENTIALS_KEY, JWT_SECRET: process.env.JWT_SECRET, PRINT_WEB_HOST: process.env.PRINT_WEB_HOST };
+  t.after(async () => {
+    for (const [k,v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    await prisma.$disconnect();
+    await db.close();
+  });
+  process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
+  process.env.PRINT_WEB_HOST = 'test';
+  process.env.SALES_CREDENTIALS_KEY = crypto.randomBytes(32).toString('hex');
+  const schema = require('node:child_process').execFileSync(path.join(root,'node_modules/.bin/prisma'),
+    ['migrate','diff','--from-empty','--to-schema','prisma/schema.prisma','--script'], { cwd: root, encoding: 'utf8' });
+  await db.exec(schema);
+  const migration = fs.readFileSync(path.join(root,'scripts/sql/sales-login.sql'),'utf8');
+  await db.exec('DROP TABLE "SalesLogin";' + migration + migration);
+  const [a,b] = await Promise.all(['A','B'].map(name => prisma.salesperson.create({ data: { name } })));
+  for (const id of ['shop1','shop2','shop3']) {
+    await prisma.shop.create({ data: { id, name: 'Same Name', slug: id, status: 'ACTIVE',
+      ...(id === 'shop2' ? {} : { billingEntries: { create: { plan: 'LIFETIME', amountPaise: 100, receivedAt: new Date(), recordedBy: 'admin' } } }),
+    } });
+  }
+  let admin = null;
+  const jar = new Map();
+  const headers = { cookies: async () => ({ set: (key,value) => jar.set(key,{value}), get: key => jar.get(key) }) };
+  const auth = load('src/lib/auth.ts', { 'next/headers': headers });
+  const overrides = { '@/lib/prisma': { prisma }, '@/lib/auth': auth, 'next/headers': headers,
+    'next/navigation': { redirect: url => { throw Error('redirect ' + url); } },
+    'next/cache': { revalidatePath() {} }, '@/lib/admin-session': { getPlatformAdmin: async () => admin },
+    '@/lib/shop-trial': shopTrialAccess,
+  };
+  const { changeSalesLogin, assignSalesShops, getSalesCredentials } = load('src/app/admin/sales-access.ts', overrides);
+  const dashboard = load('src/lib/sales-dashboard.ts', overrides);
+  const { salesDashboard } = dashboard;
+  const { signInSales, signOutSales, saveSalesProfile } = load('src/app/sales/actions.ts', {
+    ...overrides, '@/lib/sales-dashboard': dashboard,
+  });
+  const { saveSalesmen } = load('src/app/admin/salesmen-actions.ts', overrides);
+  const form = obj => new Map(Object.entries(obj));
+  const assign = (salespersonId, ids, previous = '', confirm = '') => {
+    const data = new FormData();
+    data.set('salespersonId', salespersonId);
+    data.set('confirm',confirm);
+    for (const id of ids) { data.append('shopId',id); data.set('previous-' + id,previous); }
+    return assignSalesShops({},data);
+  };
+  const phone = '9876543210';
+  const setup = person => changeSalesLogin({}, form({ action: 'setup', salespersonId: person.id, name: person.name, phone }));
+  const create = (requestId, fields = {}) => changeSalesLogin({}, form({ action: 'newLogin', requestId, name: 'Asha', phone, ...fields }));
+  const login = credentials => assert.rejects(signInSales('', form(credentials)), /redirect \/sales/);
+  const reveal = async id => {
+    const { version } = await prisma.salesLogin.findUniqueOrThrow({ where: { salespersonId: id } });
+    return (await getSalesCredentials(id, version)).credentials;
+  };
+  const reset = async id => {
+    const { version } = await prisma.salesLogin.findUniqueOrThrow({ where: { salespersonId: id } });
+    return changeSalesLogin({}, form({ action: 'reset', salespersonId: id, version, confirm: 'yes' }));
+  };
+  const id = crypto.randomUUID();
+  assert.ok((await create(id)).error);
+  assert.ok((await setup(a)).error);
+  assert.ok((await assign(a.id,['shop1'])).error);
+  admin = { id: 'admin' };
+  assert.ok((await create(id, { name: '' })).error);
+  assert.ok((await create(id, { phone: '000' })).error);
+  const key = process.env.SALES_CREDENTIALS_KEY;
+  delete process.env.SALES_CREDENTIALS_KEY;
+  assert.ok((await create(id)).error);
+  process.env.SALES_CREDENTIALS_KEY = key;
+  const result = await create(id, { username: 'manual', password: 'manual' });
+  assert.ok(result.message);
+  assert.ok((await create(id)).error);
+  assert.equal(await prisma.salesperson.count(), 3);
+  const c = await prisma.salesperson.findUniqueOrThrow({ where: { id }, include: { login: true } });
+  assert.equal(c.name, 'Asha');
+  assert.equal(c.phone, '+919876543210');
+  assert.equal(c.commissionPaise, 5000);
+  const initial = await reveal(id);
+  assert.notEqual(initial.username, 'manual');
+  assert.equal(initial.password.length, 32);
+  assert.ok(!JSON.stringify(c).includes(initial.password));
+  assert.ok(!JSON.stringify(result).includes(initial.password));
+  assert.ok(!JSON.stringify(result).includes(c.login.encryptedPassword));
+  admin = null;
+  assert.ok((await getSalesCredentials(id, c.login.version)).error);
+  assert.ok((await reset(id)).error);
+  admin = { id: 'admin' };
+  const update = (fields = {}) => saveSalesProfile({}, form({ username: initial.username, name: 'Asha', phone, ...fields }));
+  assert.ok((await update()).error);
+  assert.ok((await assign(c.id,['shop3'])).message);
+  await login(initial);
+  assert.equal((await salesDashboard()).username, initial.username);
+  assert.ok(!JSON.stringify(await salesDashboard()).includes(initial.password));
+  assert.ok((await update({ name:'  ' })).error);
+  assert.ok((await update({ phone:'0123' })).error);
+  assert.ok((await update({ username:'agent-a' })).error);
+  assert.ok((await update({ salespersonId:a.id, commissionPaise:9999, role:'PLATFORM_ADMIN' })).message);
+  const profile = await salesDashboard();
+  assert.equal(profile.name,'Asha');
+  assert.equal(profile.phone,'+919876543210');
+  assert.equal(profile.pendingPaise,5000);
+  assert.equal(profile.shops[0].code,'shop3');
+  assert.equal((await prisma.salesperson.findUnique({ where:{id:a.id} })).name,'A');
+  assert.ok((await saveSalesmen({},form({ action:'commission', salespersonId:c.id, commission:'75', name:'Wrong' }))).message);
+  assert.equal((await salesDashboard()).name,'Asha');
+  assert.ok((await update({name:'आशा',phone:'+91 98765 43211'})).message);
+  assert.equal((await salesDashboard()).name,'आशा');
+  assert.equal((await salesDashboard()).pendingPaise,7500);
+  assert.ok((await assign('unassigned',['shop3'],c.id,'yes')).message);
+  assert.ok((await reset(c.id)).message);
+  assert.ok((await getSalesCredentials(id, c.login.version)).error);
+  assert.match(await signInSales('', form(initial)), /Invalid/);
+  assert.ok((await update()).error);
+  await assert.rejects(signOutSales(),/redirect \/sales/);
+  assert.ok((await setup(a)).message);
+  assert.ok((await setup(a)).error);
+  assert.ok((await setup(b)).message);
+  const aLogin = await reveal(a.id);
+  const bLogin = await reveal(b.id);
+  assert.notEqual(aLogin.password, bLogin.password);
+  const aRow = await prisma.salesLogin.findUniqueOrThrow({ where: { salespersonId: a.id } });
+  await prisma.salesLogin.update({ where: { salespersonId: b.id }, data: { encryptedPassword: aRow.encryptedPassword } });
+  assert.equal(await reveal(b.id), undefined);
+  await prisma.salesLogin.update({ where: { salespersonId: b.id }, data: { encryptedPassword: null } });
+  assert.equal(await reveal(b.id), undefined);
+  assert.ok((await assign(a.id,['shop1','shop2'])).message);
+  assert.ok((await assign(b.id,['shop1','shop3'])).error);
+  assert.equal(await prisma.salesShop.count(),2);
+  assert.ok((await assign(b.id,['shop3'])).message);
+  assert.equal(await salesDashboard(),null);
+  jar.set('printdesk_sales', { value: await auth.encrypt({ role:'PLATFORM_ADMIN',salespersonId:a.id }) });
+  assert.equal(await salesDashboard(),null);
+  assert.match(await signInSales('',form({username:aLogin.username, password:'incorrect'})),/Invalid/);
+  await login(aLogin);
+  let report = await salesDashboard();
+  assert.equal(report.activeCount,1);
+  assert.equal(report.pendingPaise,5000);
+  assert.deepEqual(report.shops.map(s => s.code).sort(), ['shop1','shop2']);
+  assert.ok((await saveSalesmen({},form({action:'record', salespersonId:a.id, shopId:'shop1',expectedPaise:'5000',reference:'FIRST-UTR'}))).message);
+  assert.ok((await assign(b.id,['shop1'],a.id)).error);
+  assert.ok((await assign(b.id,['shop1'],a.id,'yes')).message);
+  report = await salesDashboard();
+  assert.equal(report.shops.length,1);
+  assert.equal(report.pendingPaise,0);
+  assert.equal(report.paidPaise,5000);
+  await login(bLogin);
+  report = await salesDashboard();
+  assert.equal(report.activeCount,2);
+  assert.equal(report.pendingPaise,5000);
+  assert.equal(report.paidPaise,0);
+  assert.ok(!JSON.stringify(report).includes('FIRST-UTR'));
+  assert.ok((await assign('unassigned',['shop3'],b.id,'yes')).message);
+  assert.equal((await salesDashboard()).pendingPaise,0);
+  assert.ok((await reset(b.id)).message);
+  assert.equal(await salesDashboard(),null);
+  await login(await reveal(b.id));
+  await changeSalesLogin({},form({action:'disable',salespersonId:b.id,version:(await prisma.salesLogin.findUniqueOrThrow({where:{salespersonId:b.id}})).version,confirm:'yes'}));
+  assert.equal(await salesDashboard(),null);
+  await login(aLogin);
+  await assert.rejects(signOutSales(),/redirect \/sales/);
+  assert.equal(await salesDashboard(),null);
+  for (let i=0;i<10;i++) await signInSales('',form({username:'nobody',password:'invalid'}));
+  assert.match(await signInSales('',form({username:'nobody',password:'invalid'})),/Too many/);
 });

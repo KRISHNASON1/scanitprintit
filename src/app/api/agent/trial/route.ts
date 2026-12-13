@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { defaultShopPricing, normalizeTrialPhone, SHOP_TRIAL_MS, trialPrintLimit, trialPrintsUsed } from '@/lib/shop-trial';
+import { defaultShopPricing, normalizeTrialPhone, SHOP_TRIAL_MS, trialPrintsUsed } from '@/lib/shop-trial';
 import { encryptTrialPayout, parseTrialPayout } from '@/lib/trial-payout';
 import { hashPassword } from '@/lib/passwords';
 import { generateShopLoginId } from '@/lib/shop-owner';
@@ -24,13 +24,11 @@ const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 async function reply(trial: Trial, token: string, isNew = false) {
   const { id, name, slug } = trial.shop;
-  // printLimit is null for trials started under the earlier unlimited offer.
-  const printLimit = trialPrintLimit(trial);
   const printsUsed = isNew ? 0 : await trialPrintsUsed(id, prisma);
   return NextResponse.json({
     // loginShopId is the owner's Shop ID for signing in; null for trials started without a password.
     success: true, token, shop: { id, name, slug }, loginShopId: trial.shop.user?.username ?? null,
-    trial: { endsAt: trial.endsAt, convertedAt: trial.convertedAt, serverTime: Date.now(), printLimit, printsUsed },
+    trial: { endsAt: trial.endsAt, convertedAt: trial.convertedAt, serverTime: Date.now(), printLimit: null, printsUsed },
   }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
@@ -39,6 +37,9 @@ export async function POST(request: Request) {
   const key = body?.key;
   if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) {
     return NextResponse.json({ error: 'Reopen the Windows app and try again.' }, { status: 400 });
+  }
+  if (body?.resume !== undefined && typeof body.resume !== 'boolean') {
+    return NextResponse.json({ error: 'Choose whether to start or resume your trial.' }, { status: 400 });
   }
   const resume = body?.resume === true;
   const phone = normalizeTrialPhone(body?.phone);
@@ -78,8 +79,8 @@ export async function POST(request: Request) {
     // Trials start without a password: the owner creates their Shop ID and password after paying for a plan
     // (POST /api/agent/owner). Windows app builds from before that change still send one here, so it is accepted.
     const password = typeof body?.password === 'string' ? body.password : null;
-    if (body?.password != null && (!password || password.length < 8 || password.length > 200)) {
-      return NextResponse.json({ error: 'Choose a password of 8 to 200 characters.' }, { status: 400 });
+    if (body?.password != null && (!password || password.length < 8 || Buffer.byteLength(password) > 72)) {
+      return NextResponse.json({ error: 'Choose a password of at least 8 characters and at most 72 bytes.' }, { status: 400 });
     }
     // Hash outside the transaction: hosted hashing can take longer than a transaction may stay open.
     const passwordHash = password ? await hashPassword(password) : null;

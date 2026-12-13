@@ -48,6 +48,7 @@ function setupRoutes() {
     jobs: load('src/app/api/agent/jobs/route.ts', overrides),
     status: load('src/app/api/agent/jobs/[orderId]/status/route.ts', overrides),
     actions: load('src/app/api/agent/jobs/[orderId]/actions/route.ts', overrides),
+    settings: load('src/app/api/owner/settings/route.ts', overrides),
     devices: load('src/app/api/agent/devices/route.ts', overrides),
   };
   return load('src/lib/passwords.ts', overrides);
@@ -86,6 +87,22 @@ test('multi-device against Postgres', { skip }, async t => {
   delete process.env.PRINT_WEB_HOST; delete process.env.VERCEL;
   const passwords = setupRoutes();
   t.after(() => prisma.$disconnect());
+
+  await t.test('concurrent edits preserve valid base prices and bulk discounts', async () => {
+    const shop = await makeShop(passwords);
+    const first = (await login(shop, { deviceId: deviceId() })).data.token;
+    const second = (await login(shop, { deviceId: deviceId() })).data.token;
+    const save = (token, body) => call(routes.settings.PATCH, '/api/owner/settings', { method: 'PATCH', token, body });
+    const prices = await Promise.all([save(first, { bwPricePerPage: 5 }), save(second, { colorPricePerPage: 7 })]);
+    assert.deepEqual(prices.map(r => r.status), [200, 200]);
+    const [reduced, discount] = await Promise.all([
+      save(first, { bwPricePerPage: 2 }), save(second, { bulkTiers: [{ minPages: 30, bw: 3 }] }),
+    ]);
+    assert.equal(reduced.status, 200);
+    assert.ok([200, 400].includes(discount.status));
+    const result = await call(routes.settings.GET, '/api/owner/settings', { token: first });
+    assert.deepEqual(result.data.pricingTiers.map(tier => [tier.mode, tier.pricePerPage]).sort(), [['BW', 2], ['COLOR', 7]]);
+  });
 
   await t.test('five PCs signing in at the same moment: exactly three get in, the rest are told which PCs hold the slots', async () => {
     const shop = await makeShop(passwords);

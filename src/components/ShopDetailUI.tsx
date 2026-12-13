@@ -1,10 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Store, Cpu, Calendar, FileText, QrCode, Settings, AlertCircle, ToggleLeft, ToggleRight, CheckCircle } from 'lucide-react';
 import ShopQrPoster from './ShopQrPoster';
 import AdminOwnerLogin from './AdminOwnerLogin';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { adminShopSettings, type AdminShopSettings } from '@/lib/admin-shop-settings';
+import { parsePagePrice } from '@/lib/print-pricing';
 import { billingState, SHOP_PLANS } from '@/lib/shop-finance';
 import type { Agent, Shop, ShopPricingTier } from '@prisma/client';
 import type { adminShopStats } from '@/lib/admin-shop-stats';
@@ -75,13 +78,18 @@ function OrderStatusBadge({ status }: { status: string }) {
   );
 }
 
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled: boolean }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 0' }}>
       <span style={{ fontSize: 14, color: '#1A1915' }}>{label}</span>
       <button
+        type="button"
+        role="switch"
+        aria-label={label}
+        aria-checked={checked}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
-        style={{ background: 'none', border: 'none', cursor: 'pointer', color: checked ? '#D97706' : '#D1D5DB', padding: 0 }}
+        style={{ background: 'none', border: 'none', cursor: disabled ? 'default' : 'pointer', color: checked ? '#D97706' : '#D1D5DB', padding: 0 }}
       >
         {checked ? <ToggleRight size={28} /> : <ToggleLeft size={28} />}
       </button>
@@ -93,65 +101,100 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 // ─── Settings Panel ───────────────────────────────────────────────────────────
 
 function SettingsPanel({ shop }: { shop: ShopInfo }) {
-  const bwTier = shop.pricingTiers.find(t => t.mode === 'BW' && t.minPages <= 1);
-  const colorTier = shop.pricingTiers.find(t => t.mode === 'COLOR' && t.minPages <= 1);
-  const [bw, setBw] = useState(String(bwTier?.pricePerPage ?? 5));
-  const [color, setColor] = useState(String(colorTier?.pricePerPage ?? 10));
-  const [autoPrint, setAutoPrint] = useState(shop.autoPrintEnabled);
-  const [simulation, setSimulation] = useState(shop.simulationEnabled);
-  const [isTest, setIsTest] = useState(shop.isTestShop);
-  const [status, setStatus] = useState(shop.status);
+  const router = useRouter();
+  const [savedSettings, setSavedSettings] = useState(() => adminShopSettings(shop));
+  const [bw, setBw] = useState(String(savedSettings.bwPricePerPage));
+  const [color, setColor] = useState(String(savedSettings.colorPricePerPage));
+  const [autoPrint, setAutoPrint] = useState(savedSettings.autoPrintEnabled);
+  const [simulation, setSimulation] = useState(savedSettings.simulationEnabled);
+  const [isTest, setIsTest] = useState(savedSettings.isTestShop);
+  const [status, setStatus] = useState(savedSettings.status);
+  const submitting = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
 
-  const save = async () => {
-    setSaving(true); setSaved(false); setError('');
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting.current) return;
+    setSaved(false);
+    setError('');
+    const body: Partial<AdminShopSettings> = {};
+    for (const [key, text, label] of [['bwPricePerPage', bw, 'black and white'], ['colorPricePerPage', color, 'colour']] as const) {
+      if (text.trim() === String(savedSettings[key])) continue;
+      const value = parsePagePrice(text);
+      if (value === null || value <= 0) {
+        setError(`Enter a ${label} price greater than ₹0 with up to two decimal places.`);
+        event.currentTarget.querySelector<HTMLInputElement>(`[name="${key}"]`)?.focus();
+        return;
+      }
+      if (value !== savedSettings[key]) body[key] = value;
+    }
+    if (autoPrint !== savedSettings.autoPrintEnabled) body.autoPrintEnabled = autoPrint;
+    if (simulation !== savedSettings.simulationEnabled) body.simulationEnabled = simulation;
+    if (isTest !== savedSettings.isTestShop) body.isTestShop = isTest;
+    if (status !== savedSettings.status) body.status = status;
+    if (!Object.keys(body).length) return;
+
+    submitting.current = true;
+    setSaving(true);
     try {
-      const body: Record<string, unknown> = { bwPricePerPage: bw, colorPricePerPage: color, autoPrintEnabled: autoPrint, simulationEnabled: simulation, isTestShop: isTest, status };
       const res = await fetch(`/api/admin/shops/${shop.id}/settings`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (data.success) { setSaved(true); setTimeout(() => setSaved(false), 3000); }
-      else setError(data.error || 'Failed to save');
-    } catch { setError('Network error'); }
-    setSaving(false);
+      if (!res.ok || !data.success) throw new Error(data.error || 'Could not save shop settings.');
+      const settings: AdminShopSettings = data.settings;
+      setSavedSettings(settings);
+      setBw(String(settings.bwPricePerPage));
+      setColor(String(settings.colorPricePerPage));
+      setAutoPrint(settings.autoPrintEnabled);
+      setSimulation(settings.simulationEnabled);
+      setIsTest(settings.isTestShop);
+      setStatus(settings.status);
+      setSaved(true);
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save shop settings.');
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+    <form onSubmit={save} onChange={() => setSaved(false)} style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
       {/* Pricing */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 16 }}>
         <div className={styles.field}>
-          <label className={styles.label}>BW Price / Page (₹)</label>
-          <input className={styles.input} type="number" step="0.5" value={bw} onChange={(e) => setBw(e.target.value)} />
+          <label className={styles.label} htmlFor="admin-bw-price">BW Price / Page (₹)</label>
+          <input className={styles.input} id="admin-bw-price" name="bwPricePerPage" inputMode="decimal" value={bw} disabled={saving} onChange={(e) => setBw(e.target.value)} />
         </div>
         <div className={styles.field}>
-          <label className={styles.label}>Color Price / Page (₹)</label>
-          <input className={styles.input} type="number" step="0.5" value={color} onChange={(e) => setColor(e.target.value)} />
+          <label className={styles.label} htmlFor="admin-color-price">Color Price / Page (₹)</label>
+          <input className={styles.input} id="admin-color-price" name="colorPricePerPage" inputMode="decimal" value={color} disabled={saving} onChange={(e) => setColor(e.target.value)} />
         </div>
       </div>
       <div style={{ marginBottom: 8 }}>
-        <label className={styles.label} style={{ display: 'block', marginBottom: 6 }}>Shop Status</label>
-        <select className={styles.input} value={status} onChange={(e) => setStatus(e.target.value as ShopInfo['status'])} style={{ width: '100%' }}>
+        <label className={styles.label} htmlFor="admin-shop-status" style={{ display: 'block', marginBottom: 6 }}>Shop Status</label>
+        <select className={styles.input} id="admin-shop-status" value={status} disabled={saving} onChange={(e) => setStatus(e.target.value as ShopInfo['status'])} style={{ width: '100%' }}>
           <option value="ACTIVE">ACTIVE</option>
           <option value="SUSPENDED">SUSPENDED</option>
           <option value="DRAFT">DRAFT</option>
         </select>
       </div>
       <div style={{ borderTop: '1px solid #F3F0E8', marginTop: 8 }}>
-        <Toggle checked={autoPrint} onChange={setAutoPrint} label="Auto-Print Enabled" />
-        <Toggle checked={simulation} onChange={setSimulation} label="Simulation Mode" />
-        <Toggle checked={isTest} onChange={setIsTest} label="Test Shop" />
+        <Toggle checked={autoPrint} onChange={value => { setAutoPrint(value); setSaved(false); }} label="Auto-Print Enabled" disabled={saving} />
+        <Toggle checked={isTest} onChange={value => { setIsTest(value); if (!value) setSimulation(false); setSaved(false); }} label="Test Shop" disabled={saving} />
+        <Toggle checked={simulation} onChange={value => { setSimulation(value); setSaved(false); }} label="Simulation Mode" disabled={saving || !isTest} />
       </div>
-      {error && <div style={{ color: '#DC2626', fontSize: 12, display: 'flex', gap: 5, alignItems: 'center', marginTop: 8 }}><AlertCircle size={12} />{error}</div>}
-      <button className={styles.primaryButton} onClick={save} disabled={saving} style={{ marginTop: 14, alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 6 }}>
+      {error && <div role="alert" style={{ color: '#DC2626', fontSize: 12, display: 'flex', gap: 5, alignItems: 'center', marginTop: 8 }}><AlertCircle size={12} />{error}</div>}
+      <button className={styles.primaryButton} type="submit" disabled={saving} style={{ marginTop: 14, alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 6 }}>
         {saving ? 'Saving...' : saved ? <><CheckCircle size={13} /> Saved!</> : 'Save Settings'}
       </button>
-    </div>
+    </form>
   );
 }
 

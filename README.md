@@ -60,9 +60,9 @@ Rebuild the snapshot periodically to pick up LibreOffice and OS updates. The set
 
 ## Admin payouts and billing
 
-Open `/admin` with a platform admin account. The Daily payouts tab defaults to yesterday in IST and shows rolling 24-hour collections alongside the selected calendar day. The payout amount is the stored print subtotal for verified live, printed orders. Unpaid eligible orders carry forward. Sandbox payments, test and simulated orders, and payments with refunds requiring review stay out of payout batches.
+Open `/admin?view=payouts` as a platform admin. The register defaults to today in IST. Earned is the shop share of completed live prints on the selected day, even after a payout. Total due includes earlier unpaid prints. Orders earn the lesser of the print subtotal and customer payment, rounded per order to paise, once both paid and printed. Older PRINTED rows without a print timestamp use payment time. Sandbox, test, simulated, unverified and refunded orders are excluded.
 
-Prepare a batch from the shop’s finance page, review its orders and available funds, and transfer the amount externally. Record the actual transfer date and bank reference against that batch. Use the order history to verify older payments against the configured Cashfree account before including them in a payout. Enable Cashfree’s successful refund webhook events for new refunds to appear automatically.
+The admin payout register displays the full saved bank details or UPI ID inline. Verify the recipient separately if the account is missing. Clear payout freezes the eligible balance for this shop through the selected day. Check existing bank transfers and cleared funds before sending only the locked amount externally. Done records the exact amount, date and unique bank reference against those orders. It never initiates a transfer. Later prints remain due. If no transfer was sent, Combine unpaid replaces the open batch with the combined balance after confirmation. If a batch needs changing, void it in Orders & history only after confirming no money was sent. If an order is refunded after a transfer, reconcile it manually against the payout history. Use the order history to verify older payments against the configured Cashfree account before including them in a payout. Enable Cashfree’s successful refund webhook events for new refunds to appear automatically.
 
 Assign a plan and a first due date during onboarding or from the shop’s finance page. Record each ₹300 monthly, ₹2,000 annual, or ₹5,000 lifetime payment when received. Monthly and annual plans advance from the due date, including months with fewer days. Lifetime plans close the schedule after one payment.
 
@@ -74,7 +74,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f scripts/sql/admin-finance.sql
 
 ## Self-service shop trials
 
-Start a free trial from the Windows Agent. Enter a shop name, an Indian mobile number and, optionally, a UPI ID or bank account for future payouts. The trial runs for 24 hours and includes 10 free printed pages (copies count as pages). Select a printer, scan the shop QR, upload files and tap **Print for free**. Trial jobs go straight to the shop at ₹0. No payment gateway or payment confirmation is required. Trials started before `TRIAL_PRINT_CAP_FROM` in `src/lib/shop-trial.ts` keep their original length and have no page limit.
+Start a free trial from the Windows Agent. Enter a shop name, an Indian mobile number and, optionally, a UPI ID or bank account for future payouts. The trial runs for 24 hours and includes unlimited free prints. Select a printer, scan the shop QR, upload files and tap **Print for free**. Trial jobs go straight to the shop at ₹0. No payment gateway or payment confirmation is required.
 
 Existing shop owners can sign in to the Windows Agent with their Shop ID (owner username) and password instead of a pairing code. Each network gets 10 sign-in attempts per Shop ID in a 15-minute window; a successful sign-in resets the count.
 

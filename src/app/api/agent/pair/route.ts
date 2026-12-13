@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     // Consuming the code and linking the PC commit together: a full shop keeps its code.
     await prisma.$transaction(async tx => {
       const [claimed] = await tx.$queryRaw<{ shopId: string }[]>`
-        DELETE FROM "PairingCode" WHERE code = ${code} AND "expiresAt" > now() RETURNING "shopId"
+        DELETE FROM "PairingCode" WHERE code = ${code} AND "expiresAt" > timezone('UTC', now()) RETURNING "shopId"
       `;
       if (!claimed) throw new InvalidCode();
       await linkDevice(tx, claimed.shopId, parseDevice(body), tokenHash);

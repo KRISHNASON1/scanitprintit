@@ -85,7 +85,7 @@ test('orders are charged the bulk rate and record it for the checkout page', asy
   const orders = new Map();
   let pages = 0;
   const createOrder = load('src/app/api/orders/route.ts', {
-    '@/lib/shop-trial': { shopOrderAccessSelect: {}, shopAcceptsOrders: () => true, shopOrderClosedMessage: 'closed', trialState: () => 'none', trialPrintLimit: () => null, trialPrintsUsed: async () => 0 },
+    '@/lib/shop-trial': { shopOrderAccessSelect: {}, shopAcceptsOrders: () => true, shopOrderClosedMessage: 'closed', trialState: () => 'none' },
     '@/lib/print-upload-ticket': { readPrintUpload: async (_type, id) => ({ id, shopId: 'shop-1', expiresAt: Date.now() + 60_000, originalName: 'a.pdf', storage: 'r2:a', pages }) },
     '@/lib/prisma': { prisma: {
       shop: { findUnique: async () => shop },
@@ -123,6 +123,7 @@ test('agent settings save bulk rates, and saves without them keep the saved ones
     return row[key] === value;
   });
   const shopPricingTier = {
+    findMany: async () => rows,
     deleteMany: async ({ where }) => { rows = rows.filter(row => !matches(row, where)); },
     createMany: async ({ data }) => { rows.push(...data); },
   };
@@ -133,7 +134,7 @@ test('agent settings save bulk rates, and saves without them keep the saved ones
       const sorted = order ? [...rows].sort((a, b) => a.minPages - b.minPages) : rows;
       return { shopId: 'shop-1', shop: { isTestShop: false, autoPrintEnabled: true, simulationEnabled: false, pricingTiers: sorted } };
     } },
-    $transaction: async callback => callback({ shop: { update: async () => ({}) }, shopPricingTier }),
+    $transaction: async callback => callback({ $queryRaw: async () => [], shop: { update: async () => ({}) }, shopPricingTier }),
   };
   const { GET, PATCH } = load('src/app/api/owner/settings/route.ts', {
     '@/lib/prisma': { prisma },
@@ -154,6 +155,17 @@ test('agent settings save bulk rates, and saves without them keep the saved ones
 
   // An older agent's save gets no bulkTiersSaved, so the agent can tell bulk rates were not involved.
   assert.equal((await (await patch({ bwPricePerPage: 2, colorPricePerPage: 10 })).json()).bulkTiersSaved, undefined);
+
+  const beforeInvalid = JSON.stringify(rows);
+  for (const body of [null, [], {}, { autoPrintEnabled: 'false' }, { simulationEnabled: true },
+    { bwPricePerPage: '2 rupees' }, { bwPricePerPage: -1 }, { bwPricePerPage: '' }, { bwPricePerPage: 0 },
+    { colorPricePerPage: 0.001 }, { colorPricePerPage: [2] }, { bulkTiers: [{ minPages: [3], bw: true }] },
+    { autoPrintEnabled: true, bulkTiers: [{ minPages: 4, bw: 0.001 }] }]) {
+    assert.equal((await patch(body)).status, 400);
+    assert.equal(JSON.stringify(rows), beforeInvalid);
+  }
+  assert.equal((await patch({ bwPricePerPage: '2.00' })).status, 200);
+  assert.equal(rows.find(r => r.mode === 'COLOR' && r.minPages === 1).pricePerPage, 10);
 
   // Paise work: ₹0.50 a page.
   const half = await patch({ bwPricePerPage: 2, colorPricePerPage: 10, bulkTiers: [{ minPages: 100, bw: 0.5, color: 0.5 }] });

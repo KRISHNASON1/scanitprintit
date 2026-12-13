@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { getPlatformAdmin } from '@/lib/admin-session';
-import { payoutOrders, PAYOUT_BATCH_SIZE } from '@/lib/admin-finance';
+import { payoutOrders, payoutStillValid, PAYOUT_BATCH_SIZE } from '@/lib/admin-finance';
 import { cashfreeOrderRecords, confirmedRefund, findCashfreeCapture, recordCashfreePayment, type CashfreeRefund } from '@/lib/cashfree-payment';
 import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/passwords';
@@ -14,20 +14,26 @@ class FinanceError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }
 
+const financeActions = new Set([
+  'setPayoutPhone', 'convertTrial', 'reconcile', 'preparePayout',
+  'recordPayout', 'recordPayoutAndNotify', 'voidPayout', 'setPlan', 'recordSubscription',
+]);
+
 export async function POST(request: Request, { params }: { params: Promise<{ shopId: string }> }) {
   try {
     const admin = await getPlatformAdmin();
     if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const { shopId } = await params;
-    const body: Record<string, unknown> = await request.json().catch(() => ({})) ?? {};
-    const andNotify = body.action === 'recordPayoutAndNotify';
-    if (andNotify && request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
-      throw new FinanceError('Send the payout confirmation as JSON.', 415);
+    if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
+      throw new FinanceError('Send the finance request as JSON.', 415);
     }
+    const { shopId } = await params;
+    const body: Record<string, unknown> | null = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        typeof body.action !== 'string' || !financeActions.has(body.action)) {
+      throw new FinanceError('Choose a valid finance action.');
+    }
+    const andNotify = body.action === 'recordPayoutAndNotify';
     if (body.action === 'setPayoutPhone') {
-      if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
-        throw new FinanceError('Send the WhatsApp number as JSON.', 415);
-      }
       const phone = normalizeTrialPhone(body.phone);
       if (!phone) throw new FinanceError('Enter a valid Indian mobile number.');
       const updated = await prisma.shop.updateMany({ where: { id: shopId }, data: { payoutPhone: phone } });
@@ -38,9 +44,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
     const convertingTrial = body.action === 'convertTrial';
     let login: { password: string; hash: string } | undefined;
     if (convertingTrial) {
-      if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
-        throw new FinanceError('Send the onboarding request as JSON.', 415);
-      }
       const date = indiaMidnight(body.date);
       if (!isShopPlan(body.plan) || !date || date > today || !normalizeReference(body.reference)) {
         throw new FinanceError('Choose a plan and enter the date received and payment reference.');
@@ -54,7 +57,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
     }
 
     if (body.action === 'reconcile') {
-      if (typeof body.orderId !== 'string') throw new FinanceError('Choose an order to verify.');
+      if (typeof body.orderId !== 'string' || !body.orderId.trim()) throw new FinanceError('Choose an order to verify.');
       const order = await prisma.order.findFirst({
         where: { id: body.orderId, shopId },
         include: { shop: { select: { autoPrintEnabled: true, isTestShop: true, simulationEnabled: true } } },
@@ -77,6 +80,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
       return NextResponse.json({ message: 'Payment and refund records verified with Cashfree.' });
     }
 
+    if (body.action === 'preparePayout' && body.scope !== undefined && body.scope !== 'day' && body.scope !== 'balance') {
+      throw new FinanceError('Choose a valid payout scope.');
+    }
+
     const result = await prisma.$transaction(async tx => {
       // One financial write per shop at a time prevents duplicate reservations and renewals.
       const [lock] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Shop" WHERE id = ${shopId} FOR UPDATE`;
@@ -87,22 +94,45 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
 
       if (body.action === 'preparePayout') {
         const through = indiaMidnight(body.day);
-        if (!through || through >= today) throw new FinanceError('Select a completed day in IST.');
-        const existing = await tx.shopPayout.findFirst({ where: { shopId, status: 'PREPARED' } });
-        if (existing) return { message: 'An open payout is ready to review.' };
-        const items = await payoutOrders(tx, shopId, payoutWindow(body.day).end, PAYOUT_BATCH_SIZE, body.scope === 'day' ? through : undefined);
+        if (!through || through > today) throw new FinanceError('Choose today or an earlier day in IST.');
+        const fullBalance = body.scope === 'balance';
+        const existing = await tx.shopPayout.findFirst({
+          where: { shopId, status: 'PREPARED' }, include: { _count: { select: { items: true } } },
+        });
+        if (body.replacePayoutId !== undefined) {
+          // Never silently expand a reviewed transfer. A stale confirmation must not
+          // release a newer reservation or bring back orders that have been paid.
+          if (!fullBalance || !existing || existing.id !== body.replacePayoutId || existing.throughDate > through ||
+              !await payoutStillValid(tx, shopId, existing)) {
+            throw new FinanceError('The reviewed payout changed. Refresh and check its payment history.', 409);
+          }
+          // A failure to prepare the replacement rolls back this void as well.
+          await tx.shopPayout.update({ where: { id: existing.id, shopId, status: 'PREPARED' },
+            data: { status: 'VOID', closedBy: admin.id, closedAt: new Date() } });
+        } else if (existing) {
+          throw new FinanceError('A payout is already open. Refresh and check the existing transfer before sending money.', 409);
+        }
+        const items = await payoutOrders(tx, shopId, payoutWindow(body.day).end,
+          fullBalance ? 10001 : PAYOUT_BATCH_SIZE, body.scope === 'day' ? through : undefined, true);
+        if (items.length > 10000) throw new FinanceError('Large balance. Use the shop finance page to settle in smaller batches.', 422);
         if (!items.length) throw new FinanceError('There are no eligible unpaid orders through this date.', 409);
         const amountPaise = items.reduce((sum, item) => sum + item.amountPaise, 0);
-        if (amountPaise > 2_147_483_647) throw new FinanceError('The payout exceeds the supported batch amount.', 422);
-        await tx.shopPayout.create({ data: {
+        if (!Number.isSafeInteger(amountPaise) || amountPaise < 1 || amountPaise > 2_147_483_647) throw new FinanceError('The payout exceeds the supported batch amount.', 422);
+        if ((fullBalance && body.expectedPaise !== String(amountPaise)) || (existing && amountPaise <= existing.amountPaise)) {
+          throw new FinanceError('The amount due changed. Refresh balances and review the new amount before transferring.', 409);
+        }
+        const prepared = await tx.shopPayout.create({ data: {
           shopId, throughDate: through, amountPaise, createdBy: admin.id,
           items: { createMany: { data: items.map(item => ({ orderId: item.id, amountPaise: item.amountPaise })) } },
-        } });
-        return { message: 'Payout prepared. Review its orders and amount before making the transfer.' };
+        }, include: { _count: { select: { items: true } } } });
+        if (!await payoutStillValid(tx, shopId, prepared)) {
+          throw new FinanceError('An order changed during review. Refresh and check the balance again.', 409);
+        }
+        return { message: 'Orders locked. Check the amount and recipient before transferring.' };
       }
 
       if (body.action === 'recordPayout' || body.action === 'voidPayout' || andNotify) {
-        if (typeof body.payoutId !== 'string') throw new FinanceError('Choose a prepared payout.');
+        if (typeof body.payoutId !== 'string' || !body.payoutId.trim()) throw new FinanceError('Choose a prepared payout.');
         const payout = await tx.shopPayout.findFirst({
           where: { id: body.payoutId, shopId },
           include: { _count: { select: { items: true } } },
@@ -112,7 +142,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
         const reference = normalizeReference(body.reference);
         if (voiding && payout.status === 'VOID') return { message: 'Payout voided.' };
         const alreadyPaid = !voiding && payout.status === 'PAID' && reference !== null && payout.transferReference === reference;
-        if (alreadyPaid && !andNotify) return { message: 'Transfer already recorded.' };
         if (payout.status !== 'PREPARED' && !alreadyPaid) throw new FinanceError('This payout has already been closed.', 409);
         const closed = { closedBy: admin.id, closedAt: new Date() };
         if (voiding) {
@@ -126,6 +155,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
         if (alreadyPaid && payout.transferredAt?.getTime() !== +date) {
           throw new FinanceError('The transfer date does not match the recorded payout.', 409);
         }
+        if (alreadyPaid && !andNotify) return { message: 'Transfer already recorded.' };
         let receipt;
         if (andNotify) {
           const contact = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: {
@@ -143,9 +173,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
           };
         }
         if (!alreadyPaid) {
-          await tx.shopPayout.update({ where: { id: payout.id }, data: {
+          if (!await payoutStillValid(tx, shopId, payout)) {
+            throw new FinanceError('Orders changed or were refunded. Check the bank and payout history before proceeding.', 409);
+          }
+          // Serialize equivalent UTRs even across shops. Preserve the original formatting for receipts.
+          const key = reference.replace(/[^A-Z0-9]/g, '');
+          if (key.length < 3) throw new FinanceError('Enter a valid transfer reference.');
+          await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${key}))`;
+          const duplicate = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "ShopPayout"
+            WHERE "transferReference" IS NOT NULL
+              AND regexp_replace(upper("transferReference"), '[^A-Z0-9]', '', 'g') = ${key} LIMIT 1`;
+          if (duplicate.length) throw new FinanceError('This transfer reference is already recorded.', 409);
+          const written = await tx.shopPayout.updateMany({ where: { id: payout.id, shopId, status: 'PREPARED' }, data: {
             ...closed, status: 'PAID', transferReference: reference, transferredAt: date,
           } });
+          if (written.count !== 1) throw new FinanceError('Payout already closed. Refresh before continuing.', 409);
         }
         return { message: alreadyPaid ? 'Transfer already recorded.' : 'Bank transfer recorded.', ...receipt };
       }
@@ -223,7 +265,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
         return { message: 'Subscription payment recorded and the billing schedule updated.' };
       }
       throw new FinanceError('Unknown action.');
-    });
+    }, { timeout: 15000 });
     return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof FinanceError) return NextResponse.json({ error: error.message }, { status: error.status });

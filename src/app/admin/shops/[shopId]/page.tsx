@@ -13,21 +13,22 @@ export const dynamic = 'force-dynamic';
 export default async function ShopDetailPage({ params, searchParams }: {
   params: Promise<{ shopId: string }>; searchParams: Promise<{ day?: string; section?: string }>;
 }) {
-  if (!await getPlatformAdmin()) redirect('/admin/sign-in');
-  const { shopId } = await params;
-  const shop = await prisma.shop.findUnique({
-    where: { id: shopId },
-    include: {
-      user: { select: { username: true } },
-      agents: { orderBy: { lastSeenAt: 'desc' }, select: { id: true, status: true, lastSeenAt: true, selectedPrinter: true } },
-      pricingTiers: true,
-      trial: { select: trialAccessSelect },
-      _count: { select: { orders: true } },
-    },
-  });
+  const [admin, { shopId }, query] = await Promise.all([getPlatformAdmin(), params, searchParams]);
+  if (!admin) redirect('/admin/sign-in');
+  const [shop, { recentOrders, ...stats }] = await Promise.all([
+    prisma.shop.findUnique({
+      where: { id: shopId },
+      include: {
+        user: { select: { username: true } },
+        agents: { orderBy: { lastSeenAt: 'desc' }, select: { id: true, status: true, lastSeenAt: true, selectedPrinter: true } },
+        pricingTiers: true,
+        trial: { select: trialAccessSelect },
+        _count: { select: { orders: true } },
+      },
+    }),
+    adminShopStats(shopId),
+  ]);
   if (!shop) notFound();
-  const { recentOrders, ...stats } = await adminShopStats(shopId);
-  const query = await searchParams;
   const day = payoutWindow(query.day).day;
   const trial = trialState(shop.trial);
   const section = shop.trial && (query.section === 'trials' || !shop.trial.convertedAt) ? 'trials' : 'shops';
