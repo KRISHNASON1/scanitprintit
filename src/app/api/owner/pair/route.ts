@@ -2,18 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { randomInt } from 'node:crypto';
 
-import { getSession } from '@/lib/auth';
+import { getShopManager } from '@/lib/admin-session';
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getSession();
     const { shopId } = await req.json().catch(() => null) ?? {};
 
     if (typeof shopId !== 'string' || !shopId) {
       return NextResponse.json({ error: 'Shop ID required' }, { status: 400 });
     }
 
-    if (!session || (session.role !== 'PLATFORM_ADMIN' && session.shopId !== shopId)) {
+    if (!await getShopManager(shopId)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

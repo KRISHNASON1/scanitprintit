@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
+import { countAttempt } from '@/lib/attempt-limits';
+import { clientNetwork } from '@/lib/client-network';
 import { DeviceLimitReached, linkDevice, MAX_SHOP_DEVICES, parseDevice } from '@/lib/shop-devices';
+
+// Six digits can be guessed by brute force, so codes are limited per network and across all networks.
+const PAIRING_LIMITS = { here: 10, network: 10, account: 300 };
 
 class InvalidCode extends Error {}
 
@@ -11,6 +16,15 @@ export async function POST(req: NextRequest) {
     const { code } = body;
     if (typeof code !== 'string' || !/^\d{6}$/.test(code)) {
       return NextResponse.json({ error: 'Enter a six-digit pairing code' }, { status: 400 });
+    }
+    const network = clientNetwork(req.headers);
+    if (!network) return NextResponse.json({ error: 'Pairing is temporarily unavailable. Try again shortly.' }, { status: 503 });
+    const attempt = await countAttempt(prisma, 'pairing', network, 'any code', PAIRING_LIMITS);
+    if (attempt.blocked || attempt.accountBlocked) {
+      return NextResponse.json(
+        { error: 'Too many pairing attempts. Try again in 15 minutes, or log in with your Shop ID and password.' },
+        { status: 429, headers: { 'Retry-After': '900' } },
+      );
     }
     const token = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');

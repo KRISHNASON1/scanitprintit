@@ -9,6 +9,10 @@ export type PriceTier = { mode: string; minPages: number; maxPages?: number | nu
 export type BulkRate = { minPages: number; pricePerPage: number };
 
 export const MAX_BULK_TIERS = 3;
+/** Limits for one order, so a typo or a prank cannot send a shop's printer millions of pages. */
+export const MAX_COPIES = 999;
+export const MAX_ORDER_FILES = 100;
+export const MAX_ORDER_PAGES = 100_000;
 const DEFAULT_PRICE = 5;
 
 const forMode = (tiers: readonly PriceTier[], mode: PrintMode) => tiers.filter(tier => tier.mode === mode);
@@ -71,7 +75,7 @@ export function parseBulkTiers(input: unknown, base: Record<PrintMode, number>):
   for (const row of input) {
     const rawPages = row?.minPages;
     const minPages = typeof rawPages === 'number' || (typeof rawPages === 'string' && /^\d+$/.test(rawPages)) ? Number(rawPages) : NaN;
-    if (!Number.isSafeInteger(minPages) || minPages < 2 || minPages > 100_000) {
+    if (!Number.isSafeInteger(minPages) || minPages < 2 || minPages > MAX_ORDER_PAGES) {
       return { error: 'Bulk rates start from 2 pages or more (whole numbers).' };
     }
     if (seen.has(minPages)) return { error: `There are two bulk rates from ${minPages} pages.` };

@@ -1,18 +1,51 @@
 import { NextResponse } from 'next/server';
+import { paymentStatus, shopOrderExport } from '@/lib/admin-finance';
 import { getPlatformAdmin } from '@/lib/admin-session';
 import { prisma } from '@/lib/prisma';
 import { indiaDay } from '@/lib/shop-finance';
 
-function csv(rows: (string | number | null)[][], filename: string) {
-  const data = rows.map(row => row.map(value => {
+type CsvRow = (string | number | null)[];
+
+function csvRows(rows: CsvRow[]) {
+  return rows.map(row => row.map(value => {
     const original = String(value ?? '');
-    const safe = /^\s*[=+@-]|^[\t\r\n]/.test(original) ? "'" + original : original;
+    const safe = /^\s*[=+@＝＋＠－-]|^[\t\r\n]/.test(original) ? "'" + original : original;
     return '"' + safe.replaceAll('"', '""') + '"';
   }).join(',')).join('\r\n');
-  return new Response('\uFEFF' + data, { headers: {
+}
+
+function csv(rows: CsvRow[] | ReadableStream<Uint8Array>, filename: string) {
+  return new Response(Array.isArray(rows) ? '\uFEFF' + csvRows(rows) : rows, { headers: {
     'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${filename}.csv"`,
     'Cache-Control': 'private, no-store',
   } });
+}
+
+function ordersCsv(shopId: string, shopName: string) {
+  const batches = shopOrderExport(shopId);
+  const encoder = new TextEncoder();
+  const header = ['Shop', 'Order ID', 'Order number', 'Created (UTC)', 'Print status', 'Pages', 'Mode',
+    'Order amount (INR)', 'Payment status', 'Test payment', 'Payment reference', 'Paid (UTC)',
+    'Refunded (INR)', 'Printed (UTC)', 'Payout status', 'Cashfree order ID'];
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode('\uFEFF' + csvRows([header])));
+    },
+    async pull(controller) {
+      const batch = await batches.next();
+      if (batch.done) return controller.close();
+      const rows = batch.value.map(order => [
+        shopName, order.id, order.orderNumber, order.createdAt.toISOString(), order.status, order.pageCount, order.mode,
+        (order.totalPaise / 100).toFixed(2), paymentStatus(order), order.testPayment ? 'Yes' : 'No', order.paymentReference,
+        order.paidAt?.toISOString() ?? null, (order.refundPaise / 100).toFixed(2), order.printedAt?.toISOString() ?? null,
+        order.payoutStatus, order.cashfreeOrderId,
+      ]);
+      controller.enqueue(encoder.encode('\r\n' + csvRows(rows)));
+    },
+    async cancel() {
+      await batches.return();
+    },
+  });
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ shopId: string }> }) {
@@ -22,6 +55,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ shop
   const shop = await prisma.shop.findUnique({ where: { id: shopId }, select: { name: true, slug: true } });
   if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
   const filename = shop.slug.replace(/[^a-z0-9-]/ig, '-');
+
+  if (query.get('type') === 'orders') {
+    return csv(ordersCsv(shopId, shop.name), `${filename}-orders`);
+  }
 
   if (query.get('type') === 'subscriptions') {
     const entries = await prisma.shopBillingEntry.findMany({ where: { shopId }, orderBy: { createdAt: 'desc' } });

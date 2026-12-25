@@ -2,7 +2,11 @@ import { prisma } from '../src/lib/prisma';
 import { hashPassword } from '../src/lib/passwords';
 
 async function main() {
-  const hashedPassword = await hashPassword('password123');
+  const password = process.env.DEFAULT_ADMIN_PASSWORD;
+  if (!password || password.length < 16 || Buffer.byteLength(password) > 72) {
+    throw new Error('Set DEFAULT_ADMIN_PASSWORD to a new password with at least 16 characters and at most 72 bytes.');
+  }
+  const hashedPassword = await hashPassword(password);
   
   const admin = await prisma.user.upsert({
     where: { username: 'admin' },
@@ -21,5 +25,8 @@ async function main() {
 }
 
 main()
-  .catch(console.error)
+  .catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  })
   .finally(() => prisma.$disconnect());

@@ -107,10 +107,12 @@ export default function CheckoutUI({ order }: { order: PrintOrderView }) {
     }
   }, [order.id]);
 
+  const paymentsPaused = isPayable && !!order.paymentPauseReason;
   useEffect(() => {
     if (isTerminal) return;
     const initial = window.setTimeout(() => { void checkStatus(); }, 0);
-    const interval = window.setInterval(() => { if (!document.hidden) void checkStatus(); }, 5000);
+    // While payments are paused the order cannot move on: check on load and on return, not every 5 seconds.
+    const interval = paymentsPaused ? undefined : window.setInterval(() => { if (!document.hidden) void checkStatus(); }, 5000);
     const onFocus = () => { if (!document.hidden) void checkStatus(); };
     document.addEventListener('visibilitychange', onFocus);
     return () => {
@@ -118,7 +120,7 @@ export default function CheckoutUI({ order }: { order: PrintOrderView }) {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [checkStatus, isTerminal]);
+  }, [checkStatus, isTerminal, paymentsPaused]);
 
   async function copyOrderNumber() {
     try {

@@ -121,10 +121,7 @@ function InspectModal({ order, onClose }: { order: any; onClose: () => void }) {
         <div style={{ background: '#F9F8F6', borderRadius: 10, padding: 16, marginBottom: 16 }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>Files</div>
           {order.files?.length > 0 ? order.files.map((f: any) => (
-            <div key={f.id} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13 }}>
-              <span style={{ color: '#1A1915' }}>{f.originalName}</span>
-              <a href={f.convertedPdfUrl || f.cloudinaryUrl} target="_blank" rel="noreferrer" style={{ color: '#D97706', textDecoration: 'none', fontWeight: 500 }}>View PDF →</a>
-            </div>
+            <div key={f.id} style={{ marginBottom: 8, fontSize: 13, color: '#1A1915', overflowWrap: 'anywhere' }}>{f.originalName}</div>
           )) : <span style={{ color: '#9CA3AF', fontSize: 13 }}>No files</span>}
         </div>
         <div style={{ background: '#F9F8F6', borderRadius: 10, padding: 16, marginBottom: 20 }}>
@@ -141,7 +138,7 @@ function InspectModal({ order, onClose }: { order: any; onClose: () => void }) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function AdminShopUI({ shop, userRole }: { shop: any; userRole?: string }) {
+export default function AdminShopUI({ shop, agentOnline, userRole }: { shop: any; agentOnline: boolean; userRole?: string }) {
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [orders, setOrders] = useState(shop.orders);
@@ -154,7 +151,6 @@ export default function AdminShopUI({ shop, userRole }: { shop: any; userRole?: 
   const todayOrders = paidOrders.filter((o: any) => new Date(o.createdAt).toDateString() === new Date().toDateString());
   const todayRevenue = todayOrders.reduce((s: number, o: any) => s + o.totalAmount, 0);
   const totalRevenue = paidOrders.reduce((s: number, o: any) => s + o.totalAmount, 0);
-  const agentOnline = shop.agents?.length > 0 && shop.agents[0].status === 'ONLINE';
 
   const generatePairingCode = async () => {
     setIsGenerating(true);
@@ -170,7 +166,8 @@ export default function AdminShopUI({ shop, userRole }: { shop: any; userRole?: 
   const handleStatusChange = async (orderId: string, status: string) => {
     setLoadingOrder(orderId);
     try {
-      await fetch(`/api/owner/orders/${orderId}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+      const res = await fetch(`/api/owner/orders/${orderId}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+      if (!res.ok) alert((await res.json().catch(() => null))?.error || 'Failed to update order');
       window.location.reload();
     } catch { alert('Failed to update order'); }
     setLoadingOrder(null);

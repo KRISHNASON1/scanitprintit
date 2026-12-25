@@ -1,50 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getShopManager } from '@/lib/admin-session';
+import { parsePagePrice } from '@/lib/print-pricing';
 import { prisma } from '@/lib/prisma';
 
-import { getSession } from '@/lib/auth';
+const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ shopId: string }> }) {
   try {
-    const session = await getSession();
     const { shopId } = await params;
+    if (!await getShopManager(shopId)) return fail('Unauthorized', 401);
 
-    if (!session || (session.role !== 'PLATFORM_ADMIN' && session.shopId !== shopId)) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const body: Record<string, unknown> | null = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return fail('Choose a valid setting to update.');
+    const { autoPrintEnabled, simulationEnabled } = body;
+    if ((autoPrintEnabled !== undefined && typeof autoPrintEnabled !== 'boolean') ||
+        (simulationEnabled !== undefined && typeof simulationEnabled !== 'boolean')) {
+      return fail('Switches must be on or off.');
+    }
+    const prices: { shopId: string; mode: 'BW' | 'COLOR'; minPages: number; pricePerPage: number }[] = [];
+    if (body.pricing !== undefined) {
+      const pricing = body.pricing as Record<string, unknown> | null;
+      for (const mode of ['BW', 'COLOR'] as const) {
+        const price = parsePagePrice(pricing?.[mode]);
+        if (price === null || price <= 0) return fail('Enter a price greater than ₹0 with up to two decimal places.');
+        prices.push({ shopId, mode, minPages: 1, pricePerPage: price });
+      }
     }
 
-    const { autoPrintEnabled, pricing, simulationEnabled } = await req.json();
-
-    const shop = await prisma.shop.findUnique({ where: { id: shopId } });
-    if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
-
-    const updateData: any = { autoPrintEnabled };
-    if (shop.isTestShop && simulationEnabled !== undefined) {
-      updateData.simulationEnabled = simulationEnabled;
-    }
-
-    // Update shop settings
-    await prisma.shop.update({
-      where: { id: shopId },
-      data: updateData
+    // Lock the shop so the switches and prices change together, and two edits cannot mix.
+    const saved = await prisma.$transaction(async tx => {
+      const [shop] = await tx.$queryRaw<{ isTestShop: boolean }[]>`SELECT "isTestShop" FROM "Shop" WHERE "id" = ${shopId} FOR UPDATE`;
+      if (!shop) return false;
+      await tx.shop.update({ where: { id: shopId }, data: {
+        autoPrintEnabled, ...(shop.isTestShop ? { simulationEnabled } : {}),
+      } });
+      if (prices.length) {
+        // Replace only the base prices; bulk rates (minPages > 1) are set from the agent.
+        await tx.shopPricingTier.deleteMany({ where: { shopId, minPages: { lte: 1 } } });
+        await tx.shopPricingTier.createMany({ data: prices });
+      }
+      return true;
     });
-
-    // Update pricing tiers (simplified for prototype: we just delete and recreate)
-    if (pricing) {
-      // Replace only the base prices; bulk rates (minPages > 1) are set from the agent.
-      await prisma.$transaction([
-        prisma.shopPricingTier.deleteMany({ where: { shopId, minPages: { lte: 1 } } }),
-        prisma.shopPricingTier.createMany({
-          data: [
-            { shopId: shopId, mode: 'BW', minPages: 1, pricePerPage: pricing.BW },
-            { shopId: shopId, mode: 'COLOR', minPages: 1, pricePerPage: pricing.COLOR }
-          ]
-        }),
-      ]);
-    }
-
-    return NextResponse.json({ success: true });
+    return saved ? NextResponse.json({ success: true }) : fail('Shop not found', 404);
   } catch (error) {
     console.error('Settings update error:', error);
-    return NextResponse.json({ error: 'Failed to update settings' }, { status: 500 });
+    return fail('Failed to update settings', 500);
   }
 }

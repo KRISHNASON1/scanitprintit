@@ -3,6 +3,7 @@
 import { createHmac } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
+import { networkOf } from '@/lib/client-network';
 import { currentSalesAccount } from '@/lib/sales-dashboard';
 import { adminShopText } from '@/lib/admin-form-validation';
 import { normalizeTrialPhone } from '@/lib/shop-trial';
@@ -20,7 +21,7 @@ export async function signInSales(_: string, form: FormData) {
   try {
     const secret = process.env.JWT_SECRET;
     if (!secret) throw new Error('Missing signing key');
-    const source = process.env.PRINT_WEB_HOST === 'cloudflare' ? (await headers()).get('cf-connecting-ip') : 'local';
+    const source = process.env.PRINT_WEB_HOST === 'cloudflare' ? networkOf((await headers()).get('cf-connecting-ip')) : 'local';
     const key = (value: string) => createHmac('sha256', secret).update('sales-login:' + value).digest('hex');
     const account = key('account:' + username);
     const network = key('network:' + source);

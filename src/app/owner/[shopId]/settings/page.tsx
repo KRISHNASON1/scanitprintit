@@ -1,20 +1,20 @@
 import { prisma } from '@/lib/prisma';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import ShopSettingsUI from '@/components/ShopSettingsUI';
-import { getSession } from '@/lib/auth';
+import { getSessionUser } from '@/lib/admin-session';
 
 export default async function ShopSettingsPage({ params }: { params: Promise<{ shopId: string }> }) {
   const { shopId } = await params;
-  const session = await getSession();
-  if (session?.role !== 'PLATFORM_ADMIN' && (session?.role !== 'SHOP_OWNER' || session.shopId !== shopId)) {
-    notFound();
-  }
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
+  if (user.role !== 'PLATFORM_ADMIN' && user.shopId !== shopId) notFound();
+
   const shop = await prisma.shop.findUnique({
     where: { id: shopId },
-    omit: { payoutPhone: true },
-    include: {
-      pricingTiers: true
-    }
+    select: {
+      id: true, name: true, isTestShop: true, autoPrintEnabled: true, simulationEnabled: true,
+      pricingTiers: { select: { mode: true, minPages: true, pricePerPage: true } },
+    },
   });
 
   if (!shop) {

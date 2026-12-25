@@ -18,7 +18,8 @@
     "cloudflare:preview": "opennextjs-cloudflare preview",
     "lint": "eslint",
     "diagnostics": "node scripts/agent-diagnostics.mjs",
-    "test:agent-api": "node --test scripts/tests/agent-api.test.cjs"
+    "test:agent-api": "node --test scripts/tests/agent-api.test.cjs",
+    "test:security": "node --test scripts/tests/security.test.cjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.9.1",
@@ -33,7 +34,7 @@
     "jose": "^6.2.10",
     "lucide-react": "^1.33.0",
     "next": "16.4.6",
-    "pdfjs-dist": "^5.7.284",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.0",
     "prisma": "^7.9.1",
     "qrcode": "^1.5.4",

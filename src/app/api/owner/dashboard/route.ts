@@ -26,11 +26,13 @@ export async function GET(req: NextRequest) {
     const start = indiaMidnight(indiaDay(now))!;
     const day = { gte: start, lt: new Date(+start + DAY_MS) };
 
-    // Update last seen
-    await prisma.agent.update({
-      where: { id: agent.id },
-      data: { lastSeenAt: now, status: 'ONLINE' },
-    });
+    // The queue check records "last seen" too: write only when that has not happened for a minute.
+    if (agent.status !== 'ONLINE' || +now - +agent.lastSeenAt > 60_000) {
+      await prisma.agent.update({
+        where: { id: agent.id },
+        data: { lastSeenAt: now, status: 'ONLINE' },
+      });
+    }
 
     const { trial } = agent.shop;
     const [todayOrders, printedPages, queue, printsUsed] = await Promise.all([

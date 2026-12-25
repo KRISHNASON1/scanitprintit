@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { isIP } from 'node:net';
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
+import { clientNetwork } from '@/lib/client-network';
 import { prisma } from '@/lib/prisma';
 import { defaultShopPricing, normalizeTrialPhone, SHOP_TRIAL_MS, trialPrintsUsed } from '@/lib/shop-trial';
 import { encryptTrialPayout, parseTrialPayout } from '@/lib/trial-payout';
@@ -85,13 +85,9 @@ export async function POST(request: Request) {
     // Hash outside the transaction: hosted hashing can take longer than a transaction may stay open.
     const passwordHash = password ? await hashPassword(password) : null;
 
-    // Vercel supplies the original request IP. Keep only a keyed daily fingerprint.
-    const origin = process.env.PRINT_WEB_HOST === 'cloudflare'
-      ? request.headers.get('cf-connecting-ip')
-      : process.env.VERCEL === '1'
-        ? request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim()
-        : '127.0.0.1';
-    if (!origin || !isIP(origin)) return NextResponse.json({ error: 'Trial signup is temporarily unavailable.' }, { status: 503 });
+    // Keep only a keyed daily fingerprint of the caller's network.
+    const origin = clientNetwork(request.headers);
+    if (!origin) return NextResponse.json({ error: 'Trial signup is temporarily unavailable.' }, { status: 503 });
     const sourceHash = createHmac('sha256', secret).update(`trial:${now.toISOString().slice(0, 10)}:${origin}`).digest('hex');
     const slugBase = shopName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
     const trial = await prisma.$transaction(async tx => {

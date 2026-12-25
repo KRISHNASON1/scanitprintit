@@ -1,7 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
-import { adminShopStats } from '@/lib/admin-shop-stats';
+import { adminShopTotals } from '@/lib/admin-shop-stats';
 import { getPlatformAdmin } from '@/lib/admin-session';
+import { shopOrderHistory } from '@/lib/admin-finance';
+import AdminOrderHistory from '@/components/AdminOrderHistory';
+import { AdminHashScroll } from '@/components/AdminApp';
 import ShopDetailUI from '@/components/ShopDetailUI';
 import { AdminFrame } from '@/components/AdminFinanceShared';
 import { agentIsOnline } from '@/lib/agent-presence';
@@ -11,11 +14,12 @@ import { trialAccessSelect, trialState } from '@/lib/shop-trial';
 export const dynamic = 'force-dynamic';
 
 export default async function ShopDetailPage({ params, searchParams }: {
-  params: Promise<{ shopId: string }>; searchParams: Promise<{ day?: string; section?: string }>;
+  params: Promise<{ shopId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [admin, { shopId }, query] = await Promise.all([getPlatformAdmin(), params, searchParams]);
   if (!admin) redirect('/admin/sign-in');
-  const [shop, { recentOrders, ...stats }] = await Promise.all([
+  const window = payoutWindow(query.day);
+  const [shop, stats, history] = await Promise.all([
     prisma.shop.findUnique({
       where: { id: shopId },
       include: {
@@ -26,15 +30,19 @@ export default async function ShopDetailPage({ params, searchParams }: {
         _count: { select: { orders: true } },
       },
     }),
-    adminShopStats(shopId),
+    adminShopTotals(shopId),
+    shopOrderHistory(shopId, window, query),
   ]);
   if (!shop) notFound();
-  const day = payoutWindow(query.day).day;
+  const { day } = window;
   const trial = trialState(shop.trial);
   const section = shop.trial && (query.section === 'trials' || !shop.trial.convertedAt) ? 'trials' : 'shops';
   const online = shop.agents.some(agent => agentIsOnline(agent));
   return <AdminFrame section={section} day={day}>
-    <ShopDetailUI shop={shop} stats={stats} recentOrders={recentOrders} day={day} online={online}
-      section={section} trial={shop.trial && trial ? { state: trial, endsAt: shop.trial.endsAt } : null} />
+    <AdminHashScroll key={JSON.stringify([shopId, day, history.filter, history.page])} />
+    <ShopDetailUI shop={shop} stats={stats} day={day} online={online}
+      section={section} trial={shop.trial && trial ? { state: trial, endsAt: shop.trial.endsAt } : null}>
+      <AdminOrderHistory shopId={shopId} shopName={shop.name} day={day} section={section} history={history} />
+    </ShopDetailUI>
   </AdminFrame>;
 }

@@ -10,7 +10,8 @@ import { fileExtension, officeFileExtension } from './print-formats';
 export type PreviewKind = 'pdf' | 'image' | 'office';
 export type LocalPreview = { kind: PreviewKind; label: string; pages?: number; thumb?: string; failed?: boolean };
 
-type PdfJs = typeof import('pdfjs-dist');
+// The normal build only runs in the newest browsers. This one includes what older phones are missing.
+type PdfJs = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
 let pdfjs: Promise<PdfJs> | undefined;
 // Larger PDFs are read whole into memory by pdf.js: leave those for the server to count.
 const maxPreviewBytes = 30_000_000;
@@ -18,8 +19,8 @@ const maxPreviewBytes = 30_000_000;
 let queue: Promise<unknown> = Promise.resolve();
 
 function loadPdfJs() {
-  pdfjs ??= import('pdfjs-dist').then(lib => {
-    lib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+  pdfjs ??= import('pdfjs-dist/legacy/build/pdf.mjs').then(lib => {
+    lib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url).toString();
     return lib;
   }).catch(error => {
     pdfjs = undefined;
@@ -81,6 +82,6 @@ async function inspectPdf(file: File, label: string): Promise<LocalPreview> {
     // A protected or unusual PDF: the server still counts its pages after upload.
     return { kind, label, failed: true };
   } finally {
-    void doc?.destroy();
+    void doc?.loadingTask.destroy();
   }
 }

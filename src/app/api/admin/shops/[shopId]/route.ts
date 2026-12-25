@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSession } from '@/lib/auth';
+import { getPlatformAdmin } from '@/lib/admin-session';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ shopId: string }> }) {
   try {
-    const session = await getSession();
-    if (!session || session.role !== 'PLATFORM_ADMIN') {
+    if (!await getPlatformAdmin()) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const { shopId } = await params;
@@ -13,7 +12,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ sho
       where: { id: shopId },
       include: {
         user: { select: { username: true } },
-        agents: { orderBy: { lastSeenAt: 'desc' } },
+        agents: { orderBy: { lastSeenAt: 'desc' }, select: { id: true, deviceName: true, status: true, lastSeenAt: true, selectedPrinter: true } },
         pricingTiers: true,
         _count: { select: { orders: true } },
       },

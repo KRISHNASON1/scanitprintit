@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { readPrintUpload, type PreparedPrint } from '@/lib/print-upload-ticket';
-import { priceFor } from '@/lib/print-pricing';
+import { MAX_COPIES, MAX_ORDER_FILES, MAX_ORDER_PAGES, priceFor } from '@/lib/print-pricing';
 import { shopAcceptsOrders, shopOrderAccessSelect, shopOrderClosedMessage, trialState } from '@/lib/shop-trial';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -17,6 +17,8 @@ export async function POST(request: Request) {
         !Number.isSafeInteger(copies) || copies < 1) {
       return error('Check your files and print settings, then try again.', 400);
     }
+    if (receipts.length > MAX_ORDER_FILES) return error(`Print up to ${MAX_ORDER_FILES} files in one order. Start another order for the rest.`, 400);
+    if (copies > MAX_COPIES) return error(`Choose up to ${MAX_COPIES} copies.`, 400);
 
     const files = await Promise.all(receipts.map(token => readPrintUpload<PreparedPrint>('ready', token)));
     if (files.some(file => !file || file.shopId !== shopId || file.expiresAt <= Date.now())) {
@@ -48,7 +50,7 @@ export async function POST(request: Request) {
     const mode = printMode === 'COLOR' ? 'COLOR' : 'BW';
     const layout = sides === 'DOUBLE' ? 'DOUBLE' : 'SINGLE';
     const pageCount = ready.reduce((pages, file) => pages + file.pages, 0) * copies;
-    if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 2_147_483_647) {
+    if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > MAX_ORDER_PAGES) {
       return error('Choose fewer copies or split the files into separate orders.', 400);
     }
     // Bulk rates apply to the whole order once its page count is reached.

@@ -22,6 +22,15 @@ Before publishing the Salesmen tab and `/sales`, apply `scripts/sql/salesmen.sql
 Before deploying generated sales logins, rerun `scripts/sql/sales-login.sql` to add the nullable encrypted password column. Set `SALES_CREDENTIALS_KEY` on the server to a dedicated 32-byte random key encoded as 64 hex characters. For the Worker, pipe `openssl rand -hex 32` to `npx wrangler secret put SALES_CREDENTIALS_KEY` when provisioning the key for the first time. Keep the same key across releases. Losing or replacing it requires generating new passwords for accounts whose credentials you need to reveal again. Existing hash-only accounts can still sign in and gain TXT download after an admin generates a replacement password.
 
 
+## Protection and health checks
+
+- Turn on **Always Use HTTPS** for `scanitprintit.in` in Cloudflare under SSL/TLS → Edge Certificates. The Worker redirects its own pages to HTTPS, but static pages such as `/` and `/pricing` are served before it runs.
+- `PUBLIC_REQUESTS` in `wrangler.jsonc` stops floods before they reach the database: 600 uploads, orders, sign-ins, QR scans and similar requests a minute per network. Sign-in and pairing limits are separate and are counted in `AgentLoginAttempt`.
+- Website sessions are checked against the database on every request. Changing a password signs that account out everywhere on the website. Paired PCs stay signed in; remove them from the app's device list.
+- Run `scripts/sql/health-check.sql` in the Neon SQL Editor after a database change or a suspected leak. It is read-only and lists what needs attention.
+- `node scripts/admin-password-sql.mjs` prints a new admin password and the SQL that sets it.
+- After a suspected leak, replace the Neon role password, `JWT_SECRET`, `CRON_SECRET`, the storage and Cashfree keys and the admin password. Keep `TRIAL_PAYOUT_KEY` and `SALES_CREDENTIALS_KEY` unless they leaked too: saved payout details and sales passwords cannot be read without them.
+
 ## Cloudflare staging
 
 1. Sign in with Wrangler and verify the account. Create a private staging bucket. Keep public access disabled and restrict the S3 credentials to this bucket. Apply `infra/r2-cors.json` with the exact staging origin added and set a one-day expiry rule for the `print-jobs/` prefix. That rule covers abandoned uploads. The app deletes completed print files directly.

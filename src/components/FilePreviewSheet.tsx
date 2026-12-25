@@ -56,12 +56,12 @@ function PdfPages({ file }: { file: File }) {
     let cancelled = false;
     openPdf(file).then(opened => {
       current = opened;
-      if (cancelled) void opened.destroy();
+      if (cancelled) void opened.loadingTask.destroy();
       else setDoc(opened);
     }).catch(() => { if (!cancelled) setFailed(true); });
     return () => {
       cancelled = true;
-      void current?.destroy();
+      void current?.loadingTask.destroy();
     };
   }, [file]);
 

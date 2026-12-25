@@ -3,9 +3,10 @@ import Form from 'next/form';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft, Download } from 'lucide-react';
 import { getPlatformAdmin } from '@/lib/admin-session';
-import { emptyFinanceStats, HISTORY_PAGE_SIZE, orderFinanceStats, payoutOrders, PAYOUT_BATCH_SIZE, shopOrderHistory } from '@/lib/admin-finance';
+import { emptyFinanceStats, orderFinanceStats, payoutOrders, PAYOUT_BATCH_SIZE, shopOrderHistory } from '@/lib/admin-finance';
 import { billingState, indiaDay, money, payoutWindow, SHOP_PLANS } from '@/lib/shop-finance';
 import { prisma } from '@/lib/prisma';
+import AdminOrderHistory from '@/components/AdminOrderHistory';
 import AdminFinanceForm from '@/components/AdminFinanceForm';
 import { AdminFrame, adminSectionHref, Badge, formatIndiaDay, formatIndiaTime, Metric } from '@/components/AdminFinanceShared';
 import styles from '@/components/admin-finance.module.css';
@@ -18,12 +19,6 @@ import { AdminHashScroll } from '@/components/AdminApp';
 
 export const dynamic = 'force-dynamic';
 
-const orderLabels: Record<string, string> = {
-  DRAFT: 'Draft', AWAITING_PAYMENT: 'Awaiting payment', AWAITING_APPROVAL: 'Awaiting approval', PAID_QUEUED: 'Queued',
-  PRINTING: 'Printing', PRINTED: 'Printed', SIMULATED_PRINTED: 'Simulated', NEEDS_ATTENTION: 'Needs attention',
-  CANCELLED: 'Cancelled', CANCELLED_REFUNDED: 'Refunded', EXPIRED: 'Expired',
-};
-
 export default async function ShopFinancePage({ params, searchParams }: {
   params: Promise<{ shopId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
@@ -34,8 +29,6 @@ export default async function ShopFinancePage({ params, searchParams }: {
   const today = indiaDay(now);
   const window = payoutWindow(query.day, now);
   const section = query.section === 'trials' || query.section === 'subscriptions' ? query.section : 'payouts';
-  const page = typeof query.page === 'string' && /^[1-9]\d*$/.test(query.page) ? Math.min(100_000, Number(query.page)) : 1;
-  const orderFilter = query.orders === 'day' || query.orders === 'review' ? query.orders : 'all';
   const shop = await prisma.shop.findUnique({
     where: { id: shopId }, select: {
       name: true, slug: true, createdAt: true, isTestShop: true, billingPlan: true, billingDueAt: true, payoutPhone: true,
@@ -45,7 +38,7 @@ export default async function ShopFinancePage({ params, searchParams }: {
   });
   if (!shop) notFound();
 
-  const [statsRows, eligible, prepared, payouts, billingEntries, orders] = await Promise.all([
+  const [statsRows, eligible, prepared, payouts, billingEntries, history] = await Promise.all([
     orderFinanceStats(window, now, shopId),
     payoutOrders(prisma, shopId, window.end, PAYOUT_BATCH_SIZE),
     prisma.shopPayout.findFirst({
@@ -59,11 +52,10 @@ export default async function ShopFinancePage({ params, searchParams }: {
       include: { _count: { select: { items: true } } },
     }),
     prisma.shopBillingEntry.findMany({ where: { shopId }, orderBy: { createdAt: 'desc' }, take: 20 }),
-    shopOrderHistory(shopId, orderFilter, window.start, window.end, (page - 1) * HISTORY_PAGE_SIZE),
+    shopOrderHistory(shopId, window, query),
   ]);
   const stats = statsRows[0] ?? emptyFinanceStats;
   const base = `/admin/shops/${shopId}`;
-  const orderHref = (filter: string, index = 1) => `?day=${window.day}&section=${section}&orders=${filter}&page=${index}#orders`;
   const exportUrl = `/api/admin/shops/${shopId}/finance/export`;
   const due = shop.billingDueAt && indiaDay(shop.billingDueAt);
   const plan = shop.billingPlan && SHOP_PLANS[shop.billingPlan];
@@ -77,7 +69,7 @@ export default async function ShopFinancePage({ params, searchParams }: {
     order.refunds.some(refund => !refund.paymentReference || refund.paymentReference === order.paymentReference)) ?? [];
 
   return <AdminFrame section={section} day={window.day}>
-    <AdminHashScroll key={JSON.stringify([shopId, window.day, orderFilter, page, query.contact])} />
+    <AdminHashScroll key={JSON.stringify([shopId, window.day, history.filter, history.page, query.contact])} />
     <Link className={`${styles.link} ${styles.breadcrumb}`} href={adminSectionHref(section, window.day)}><ArrowLeft size={13} /> Dashboard</Link>
     <div className={styles.heading}><div>
       <h1>{shop.name} {shop.isTestShop && <Badge>Test shop</Badge>}</h1>
@@ -211,36 +203,6 @@ export default async function ShopFinancePage({ params, searchParams }: {
       </div> : <p className={styles.empty}>No billing history yet.</p>}
     </section>
 
-    <section className={styles.panel} id="orders">
-      <div className={styles.panelHeading}><div><h2>Orders & payments</h2>
-        <p className={styles.muted}>Capture and print times in IST. Verify older payment records against Cashfree.</p></div>
-        <nav aria-label="Order filters" className={styles.tabs}>
-          {[['all', 'All orders'], ['day', 'Report day'], ['review', 'Payment review']].map(([value, label]) =>
-            <Link key={value} href={orderHref(value)} aria-current={orderFilter === value ? 'page' : undefined}>{label}</Link>)}
-        </nav>
-      </div>
-      {orders.length ? <div className={styles.tableWrap} role="region" aria-label="Orders and payments" tabIndex={0}><table className={styles.table}>
-        <thead><tr><th>Order</th><th>Print status</th><th>Order amount</th><th>Paid at / reference</th><th>Printed at</th><th>Payout</th><th>Payment review</th></tr></thead>
-        <tbody>{orders.slice(0, HISTORY_PAGE_SIZE).map(order => <tr key={order.id}>
-          <td>#{order.orderNumber}<small>{formatIndiaTime(order.createdAt)}</small></td>
-          <td><Badge tone={order.status === 'PRINTED' ? 'ok' : undefined}>{orderLabels[order.status] ?? order.status}</Badge></td>
-          <td>{money(order.totalPaise)}</td>
-          <td>{formatIndiaTime(order.paidAt)}<small>{order.paymentReference ?? '—'}</small>
-            {(order.paymentIsTest || order.paymentEnvironment === 'SANDBOX') && <Badge>Test payment</Badge>}</td>
-          <td>{formatIndiaTime(order.printedAt)}</td>
-          <td>{order.payoutStatus === 'PAID' ? 'Transferred' : order.payoutStatus === 'PREPARED' ? 'Prepared' : '—'}</td>
-          <td>
-            {order.refundPaise > 0 && <Badge tone="warn">{money(order.refundPaise)} refunded</Badge>}
-            {order.cashfreeOrderId && (!order.paidAt || order.refundPaise > 0) &&
-              <AdminFinanceForm shopId={shopId} payload={{ action: 'reconcile', orderId: order.id }} label="Verify with Cashfree" />}
-          </td>
-        </tr>)}</tbody>
-      </table></div> : <p className={styles.empty}>No orders match this filter.</p>}
-      {(page > 1 || orders.length > HISTORY_PAGE_SIZE) && <div className={styles.pager}>
-        {page > 1 && <Link className={styles.button} href={orderHref(orderFilter, page - 1)}>Previous</Link>}
-        <span>Page {page}</span>
-        {orders.length > HISTORY_PAGE_SIZE && <Link className={styles.button} href={orderHref(orderFilter, page + 1)}>Next</Link>}
-      </div>}
-    </section>
+    <AdminOrderHistory shopId={shopId} shopName={shop.name} day={window.day} section={section} history={history} />
   </AdminFrame>;
 }

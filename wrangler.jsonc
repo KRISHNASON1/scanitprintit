@@ -17,6 +17,11 @@
     "PRINT_WEB_HOST": "cloudflare",
     "PRINT_STORAGE": "r2"
   },
+  // Flood protection per network, counted at each Cloudflare location. A campus or a mobile carrier can put
+  // many customers behind one address and a 20-file order is about 40 requests, so keep this generous.
+  "ratelimits": [
+    { "name": "PUBLIC_REQUESTS", "namespace_id": "2701", "simple": { "limit": 600, "period": 60 } }
+  ],
   "triggers": { "crons": ["0 * * * *"] },
   "env": {
     "production": {
@@ -39,6 +44,9 @@
         "PRINT_WEB_HOST": "cloudflare",
         "PRINT_STORAGE": "r2"
       },
+      "ratelimits": [
+        { "name": "PUBLIC_REQUESTS", "namespace_id": "2702", "simple": { "limit": 600, "period": 60 } }
+      ],
       "observability": {
         "enabled": true,
         "head_sampling_rate": 0.05,

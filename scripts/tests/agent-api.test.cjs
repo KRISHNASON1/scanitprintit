@@ -12,7 +12,7 @@ function load(relative, overrides = {}) {
   const localRequire = createRequire(file);
   const loadedModule = { exports: {} };
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  vm.runInNewContext(code, { module: loadedModule, exports: loadedModule.exports, require: name => Object.hasOwn(overrides, name) ? overrides[name] : name.startsWith('@/') ? load('src/' + name.slice(2) + '.ts') : localRequire(name), process, console, Buffer, URL, Request, Response, Date, TextEncoder }, { filename: file });
+  vm.runInNewContext(code, { module: loadedModule, exports: loadedModule.exports, require: name => Object.hasOwn(overrides, name) ? overrides[name] : name.startsWith('@/') ? load('src/' + name.slice(2) + '.ts') : localRequire(name), process, console, Buffer, URL, Request, Response, ReadableStream, Date, TextEncoder }, { filename: file });
   return loadedModule.exports;
 }
 const parser = load('src/lib/diagnostic-events.ts');
@@ -675,7 +675,7 @@ test('actions are shop scoped and never requeue or cancel a currently printing j
 test('owner diagnostics queries cannot escape the owner shop', async () => {
   let where;
   const route = load('src/app/api/admin/diagnostics/route.ts', {
-    '@/lib/auth': { getSession: async () => ({ role: 'SHOP_OWNER', shopId: agent.shopId }) },
+    '@/lib/admin-session': { getSessionUser: async () => ({ role: 'SHOP_OWNER', shopId: agent.shopId }) },
     '@/lib/prisma': { prisma: { agentDiagnostic: { findMany: async query => { where = query.where; return []; } } } },
   });
   const response = await route.GET(new Request('http://localhost/api/admin/diagnostics?shopId=another-shop'));
@@ -1176,8 +1176,12 @@ test('agent sign-in counts every attempt before checking the password, so parall
   const route = load('src/app/api/agent/login/route.ts', {
     '@/lib/passwords': { verifyPassword: async password => { checks++; return password === 'right-password'; } },
     '@/lib/prisma': { prisma: {
-      // The single upsert returns the post-increment count, as Postgres does atomically.
-      $queryRaw: async (_strings, keyHash) => { attempts.set(keyHash, (attempts.get(keyHash) || 0) + 1); return [{ count: attempts.get(keyHash) }]; },
+      // Each upsert returns the post-increment counts, as Postgres does atomically: this network on this
+      // Shop ID and this network overall, then this Shop ID from anywhere.
+      $queryRaw: async (_strings, ...values) => values.flat().filter(value => typeof value === 'string').map(keyHash => {
+        attempts.set(keyHash, (attempts.get(keyHash) || 0) + 1);
+        return { keyHash, count: attempts.get(keyHash) };
+      }),
       user: { findUnique: async ({ where }) => where.username === 'sharma-xerox'
         ? { password: 'hash', role: 'SHOP_OWNER', shop: { id: 'shop-1', name: 'Sharma Xerox', slug: 'sharma-xerox' } } : null },
       // Linking the PC runs in its own transaction (it locks the shop row to enforce the PC limit).
@@ -1198,7 +1202,7 @@ test('agent sign-in counts every attempt before checking the password, so parall
   assert.match(body.token, /^[a-f0-9]{64}$/);
   assert.equal(body.shop.slug, 'sharma-xerox');
   assert.equal(agents.length, 1);
-  assert.equal(attempts.size, 0, 'a successful sign-in clears the counter');
+  assert.equal(attempts.size, 2, 'a successful sign-in clears its own counter, never the wider ones');
 
   const burst = await Promise.all(Array.from({ length: 25 }, () => signIn('wrong')));
   assert.deepEqual(burst.map(r => r.status).sort(), [...Array(10).fill(401), ...Array(15).fill(429)]);
@@ -1302,6 +1306,61 @@ test('admin rows render full saved bank or UPI details and a clear button showin
 });
 
 // Set PGLITE_MODULE to an installed @electric-sql/pglite package. Runs only in an ephemeral database.
+test('admin order CSV requires a current platform admin and streams only the selected shop', async () => {
+  const finance = load('src/lib/shop-finance.ts');
+  let session = null;
+  let currentAdmin = false;
+  const { passwordStamp } = load('src/lib/admin-session.ts', { './auth': {}, './prisma': {} });
+  let reads = 0;
+  const prisma = {
+    user: { findFirst: async ({ where }) => currentAdmin && where.id === 'admin' && where.role === 'PLATFORM_ADMIN' ? { id: 'admin', role: 'PLATFORM_ADMIN', password: 'current' } : null },
+    shop: { findUnique: async ({ where }) => {
+      reads++;
+      return where.id === 's' ? { name: '=Store, "One"', slug: 'safe"shop' } : null;
+    } },
+    $queryRaw: async (strings, ...args) => {
+      const sql = require('@prisma/client').Prisma.sql(strings, ...args);
+      assert.match(sql.text, /WHERE o\."shopId" = \$1/);
+      assert.equal(sql.values[0], 's');
+      const first = sql.values.length === 3;
+      if (!first) assert.equal(sql.values[2], 'order-499');
+      return Array.from({ length: first ? 500 : 1 }, (_, index) => ({
+        id: 'order-' + (first ? index : 500), orderNumber: 'ABCD', status: 'PRINTED', customerName: 'private',
+        createdAt: new Date(0), paidAt: new Date(1), totalPaise: 1525, refundPaise: first ? 0 : 25, paymentReference: '  ＠formula',
+      }));
+    },
+  };
+  const { GET } = load('src/app/api/admin/shops/[shopId]/finance/export/route.ts', {
+    '@/lib/prisma': { prisma }, '@/lib/shop-finance': finance,
+    '@/lib/admin-session': load('src/lib/admin-session.ts', { './auth': { getSession: async () => session }, './prisma': { prisma } }),
+    '@/lib/admin-finance': load('src/lib/admin-finance.ts', { './prisma': { prisma }, './shop-finance': finance }),
+  });
+  const download = (shopId = 's') => GET(new Request('https://example.test/export?type=orders&shopId=other&page=2'),
+    { params: Promise.resolve({ shopId }) });
+  assert.equal((await download()).status, 401);
+  session = { userId: 'owner', role: 'SHOP_OWNER' };
+  assert.equal((await download()).status, 401);
+  session = { userId: 'admin', role: 'PLATFORM_ADMIN' };
+  assert.equal((await download()).status, 401);
+  assert.equal(reads, 0);
+  currentAdmin = true;
+  session.passwordStamp = passwordStamp('replaced');
+  assert.equal((await download()).status, 401, 'a session opened with an old password');
+  assert.equal(reads, 0);
+  session.passwordStamp = passwordStamp('current');
+  assert.equal((await download('missing')).status, 404);
+  const response = await download();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control'), /private, no-store/);
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="safe-shop-orders.csv"');
+  const text = await response.text();
+  const lines = text.split('\r\n');
+  assert.equal(lines.length, 502);
+  assert.match(lines[1], /^"'=Store, ""One""","order-0"/);
+  assert.match(lines[501], /"order-500".*"15.25","Partially refunded","No","'  ＠formula".*"0.25"/);
+  assert.doesNotMatch(text, /private/);
+});
+
 test('payout ledger rolls forward and Done settles the locked snapshot only', { skip: !process.env.PGLITE_MODULE }, async t => {
   const { PGlite } = require(process.env.PGLITE_MODULE);
   // Prisma stores timestamps without a time zone in UTC. Match its date parser on a non-UTC Mac.
@@ -1315,6 +1374,7 @@ test('payout ledger rolls forward and Done settles the locked snapshot only', { 
   await db.exec(`
     CREATE TABLE "Shop" (id text PRIMARY KEY, "isTestShop" boolean DEFAULT false);
     CREATE TABLE "Order" (id text PRIMARY KEY, "shopId" text, "orderNumber" text, "pageCount" int DEFAULT 1,
+      "createdAt" timestamp DEFAULT now(), "customerName" text, settings jsonb,
       status text DEFAULT 'PRINTED', "totalAmount" float8 DEFAULT 20, "printSubtotal" float8 DEFAULT 12.34,
       "paymentReference" text DEFAULT 'txn', "cashfreeOrderId" text);
   `);
@@ -1367,6 +1427,19 @@ test('payout ledger rolls forward and Done settles the locked snapshot only', { 
     },
   })) };
   const ledger = load('src/lib/admin-finance.ts', { './prisma': { prisma }, './shop-finance': finance });
+  const history = await ledger.shopOrderHistory('s', window, {});
+  assert.equal(history.orders.length, 9);
+  assert.ok(!history.orders.some(order => order.id === 'other'));
+  const reviewOrders = await ledger.shopOrderHistory('s', window, { orders: 'review' });
+  assert.equal(reviewOrders.orders.length, 1);
+  assert.equal(ledger.paymentStatus(reviewOrders.orders[0]), 'Partially refunded');
+  const paid = await ledger.shopOrderHistory('s', window, { orders: 'day' });
+  assert.ok(paid.orders.some(order => order.id === 'today'));
+  assert.ok(!paid.orders.some(order => ['other', 'older', 'test', 'sandbox', 'sim'].includes(order.id)));
+  for await (const batch of ledger.shopOrderExport('b')) {
+    assert.equal(batch.length, 1);
+    assert.equal(batch[0].id, 'other');
+  }
   const auth = load('src/lib/agent-auth.ts', { '@/lib/prisma': { prisma: { agent: {
     findFirst: async ({ where }) => {
       const shopId = ['s','b','empty'].find(id => crypto.createHash('sha256').update(id).digest('hex') === where.tokenHash);

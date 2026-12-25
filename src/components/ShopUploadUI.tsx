@@ -8,7 +8,7 @@ import { CustomerPrintFrame, rupees } from './CustomerPrintFrame';
 import FilePreviewSheet from './FilePreviewSheet';
 import { inspectFile, type LocalPreview } from '@/lib/local-preview';
 import { officeFileExtension, printFileAccept, validatePrintFile } from '@/lib/print-formats';
-import { basePrice, bulkRates, priceFor } from '@/lib/print-pricing';
+import { basePrice, bulkRates, MAX_COPIES, MAX_ORDER_FILES, priceFor } from '@/lib/print-pricing';
 import type { ShopPrintInfo } from '@/lib/shop-print-info';
 import styles from './customer-print.module.css';
 
@@ -117,7 +117,10 @@ export default function ShopUploadUI({ shop }: { shop: ShopPrintInfo }) {
     for (const file of Array.from(list)) {
       const issue = validatePrintFile(file);
       if (issue) issues.push(`${file.name}: ${issue}`);
-      else additions.push({ id: crypto.randomUUID(), file });
+      else if (files.length + additions.length >= MAX_ORDER_FILES) {
+        issues.push(`Print up to ${MAX_ORDER_FILES} files in one order.`);
+        break;
+      } else additions.push({ id: crypto.randomUUID(), file });
     }
     setError(issues.join(' '));
     orderId.current = null;
@@ -310,7 +313,7 @@ export default function ShopUploadUI({ shop }: { shop: ShopPrintInfo }) {
               <button type="button" disabled={copies === 1 || busy || !open} aria-label="Remove one copy"
                 onClick={() => choose(setCopies, Math.max(1, copies - 1))}><Minus size={18} /></button>
               <output aria-label="Copies">{copies}</output>
-              <button type="button" data-primary disabled={busy || !open} aria-label="Add one copy"
+              <button type="button" data-primary disabled={copies >= MAX_COPIES || busy || !open} aria-label="Add one copy"
                 onClick={() => choose(setCopies, copies + 1)}><Plus size={18} /></button>
             </div>
           </div>

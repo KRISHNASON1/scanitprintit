@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { deletePrintAssets } from '@/lib/delete-print-assets';
 
+// Workers allow a limited number of outgoing requests per run (50 on the free plan) and each file needs
+// one, so a run takes a small batch and the next hourly run continues.
+const FILES_PER_RUN = 40;
+
 export async function GET(req: NextRequest) {
   try {
     // Basic auth check for the cron endpoint (Vercel sets this header)
@@ -28,13 +32,19 @@ export async function GET(req: NextRequest) {
     // Agent sign-in lockouts last 15 minutes; older failure counters are no longer needed.
     await prisma.agentLoginAttempt.deleteMany({ where: { windowStart: { lt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } } });
 
-    // 1. Find expired uploads, excluding active printing.
+    // 1. Find expired uploads, excluding active printing. Every attempt touches its order, so files that
+    // keep failing move behind the others instead of blocking them. Uploads from before the move to R2
+    // can only be deleted by a deployment that still has the Cloudinary keys.
     const expiredFiles = await prisma.file.findMany({
       where: {
         expiresAt: { lt: now },
-        OR: [{ cloudinaryUrl: { not: null } }, { convertedPdfUrl: { not: null } }],
+        OR: process.env.CLOUDINARY_API_SECRET
+          ? [{ cloudinaryUrl: { not: null } }, { convertedPdfUrl: { not: null } }]
+          : [{ cloudinaryUrl: { startsWith: 'r2:' } }, { cloudinaryUrl: { startsWith: 'blob:' } }],
         order: { status: { not: 'PRINTING' } },
       },
+      orderBy: { order: { updatedAt: 'asc' } },
+      take: FILES_PER_RUN,
     });
 
     if (expiredFiles.length === 0) {
@@ -43,7 +53,6 @@ export async function GET(req: NextRequest) {
 
     let deletedCount = 0;
     let failedCount = 0;
-    const deletedFileIds: string[] = [];
 
     // 2. Delete from print storage
     for (const file of expiredFiles) {
@@ -63,18 +72,14 @@ export async function GET(req: NextRequest) {
         });
         if (!canExpire) continue;
         await deletePrintAssets(file);
-        
-        deletedFileIds.push(file.id);
+        // Remove the download location, retain an expiry marker for recovery. Saved per file, so a run
+        // that stops early keeps its progress.
+        await prisma.file.updateMany({ where: { id: file.id }, data: { status: 'EXPIRED', cloudinaryUrl: null, convertedPdfUrl: null } });
         deletedCount++;
       } catch (err) {
         console.error(`Failed to delete file ${file.id} from print storage:`, err);
         failedCount++;
       }
-    }
-
-    // 3. Remove download locations, retain an expiry marker for recovery.
-    if (deletedFileIds.length > 0) {
-      await prisma.file.updateMany({ where: { id: { in: deletedFileIds } }, data: { status: 'EXPIRED', cloudinaryUrl: null, convertedPdfUrl: null } });
     }
 
     return NextResponse.json({

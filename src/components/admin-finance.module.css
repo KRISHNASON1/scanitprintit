@@ -262,3 +262,18 @@
 .salesDialog .formActions label { font-size: 14px; }
 .salesDialog .formActions input { min-height: 42px; }
 .salesDialog .formActions button { width: 100%; justify-content: center; min-height: 42px; }
+
+.historyFilters { margin: 0 12px 12px; font-size: 13px; }
+.history { max-height: 60vh; }
+.history th { position: sticky; top: 0; }
+.history td small { margin-top: 3px; max-width: 265px; white-space: normal; overflow-wrap: anywhere; }
+.history .orderId { user-select: all; font-family: var(--font-geist-mono), monospace; }
+.history .formActions { margin-top: 6px; font-size: 12px; }
+.history .formActions p { white-space: normal; }
+@media (max-width: 740px) {
+  .history .table { white-space: normal; }
+  .history thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .history tr { display: block; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .history .table td { display: block; padding: 5px 0 5px 100px; position: relative; border: 0; overflow-wrap: anywhere; }
+  .history td::before { content: attr(data-label); position: absolute; left: 0; color: var(--quiet); font-size: 12px; }
+}

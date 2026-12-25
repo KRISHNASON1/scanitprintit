@@ -169,7 +169,7 @@ export default function PlatformAdminUI({ shops, day, maxDay, today, sevenDays, 
                   <td><Badge tone={shop.due && shop.due <= today ? 'warn' : shop.billingState === 'Lifetime paid' ? 'ok' : undefined}>{shop.billingState}</Badge></td>
                 </>}
                 <td><div className={styles.stack}>
-                  <Link className={styles.button} href={finance + (view === 'subscriptions' ? '#billing' : '#payouts')}>
+                  <Link className={styles.button} href={finance + (view === 'subscriptions' ? '#billing' : '#orders')}>
                     {view === 'subscriptions' ? 'Manage plan' : 'Orders & history'}
                   </Link>
                   {view === 'payouts' && (shop.stats.reviewCount > 0 || shop.stats.refundCount > 0) &&

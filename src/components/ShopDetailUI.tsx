@@ -10,7 +10,7 @@ import { adminShopSettings, type AdminShopSettings } from '@/lib/admin-shop-sett
 import { parsePagePrice } from '@/lib/print-pricing';
 import { billingState, SHOP_PLANS } from '@/lib/shop-finance';
 import type { Agent, Shop, ShopPricingTier } from '@prisma/client';
-import type { adminShopStats } from '@/lib/admin-shop-stats';
+import type { adminShopTotals } from '@/lib/admin-shop-stats';
 import { adminSectionHref } from './AdminFinanceShared';
 import styles from './shop-detail.module.css';
 
@@ -20,7 +20,7 @@ type ShopInfo = Shop & {
   pricingTiers: ShopPricingTier[];
   _count: { orders: number };
 };
-type ShopStats = Awaited<ReturnType<typeof adminShopStats>>;
+type ShopStats = Awaited<ReturnType<typeof adminShopTotals>>;
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -35,18 +35,6 @@ function formatDate(d: string | Date) {
 function formatDateTime(d: string | Date) {
   return new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
-
-const STATUS_LABELS: Record<string, { label: string; color: string; bg: string }> = {
-  DRAFT:             { label: 'Draft', color: '#6B7280', bg: '#F3F4F6' },
-  AWAITING_PAYMENT:  { label: 'Awaiting Payment', color: '#92400E', bg: '#FEF3C7' },
-  PAID_QUEUED:       { label: 'Queued', color: '#1D4ED8', bg: '#DBEAFE' },
-  PRINTING:          { label: 'Printing', color: '#7C3AED', bg: '#EDE9FE' },
-  PRINTED:           { label: 'Printed', color: '#15803D', bg: '#DCFCE7' },
-  SIMULATED_PRINTED: { label: 'Simulated', color: '#6B7280', bg: '#F3F4F6' },
-  NEEDS_ATTENTION:   { label: 'Needs Attention', color: '#DC2626', bg: '#FEE2E2' },
-  CANCELLED:         { label: 'Cancelled', color: '#DC2626', bg: '#FEE2E2' },
-  EXPIRED:           { label: 'Expired', color: '#6B7280', bg: '#F3F4F6' },
-};
 
 // ─── Sub-components ─────────────────────────────────────────────────────────
 
@@ -66,15 +54,6 @@ function MiniStatCard({ label, value, sub, accent }: { label: string; value: str
       <div style={{ fontSize: 22, fontWeight: 800, color: accent || '#1A1915', lineHeight: 1 }}>{value}</div>
       {sub && <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 4 }}>{sub}</div>}
     </div>
-  );
-}
-
-function OrderStatusBadge({ status }: { status: string }) {
-  const s = STATUS_LABELS[status] || { label: status, color: '#6B7280', bg: '#F3F4F6' };
-  return (
-    <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 20, background: s.bg, color: s.color }}>
-      {s.label}
-    </span>
   );
 }
 
@@ -200,8 +179,8 @@ function SettingsPanel({ shop }: { shop: ShopInfo }) {
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 
-export default function ShopDetailUI({ shop, stats, recentOrders, day, online, section, trial }: {
-  shop: ShopInfo; stats: Omit<ShopStats, 'recentOrders'>; recentOrders: ShopStats['recentOrders']; day: string; online: boolean;
+export default function ShopDetailUI({ shop, stats, children, day, online, section, trial }: {
+  shop: ShopInfo; stats: ShopStats; children: React.ReactNode; day: string; online: boolean;
   section: 'shops' | 'trials'; trial: { state: 'active' | 'expired' | 'converted'; endsAt: Date } | null;
 }) {
   const plan = shop.billingPlan;
@@ -222,6 +201,7 @@ export default function ShopDetailUI({ shop, stats, recentOrders, day, online, s
             <h1 style={{ fontSize: '1.6rem', fontWeight: 800, color: '#1A1915' }}>{shop.name}</h1>
             <span className={`${styles.badge} ${statusStyle}`}>{shop.status}</span>
             {shop.isTestShop && <span className={`${styles.badge} ${styles.badgeOrange}`}>TEST</span>}
+            <a href="#orders" className={styles.secondaryButton}><FileText size={14} /> Order history</a>
           </div>
           <p style={{ fontSize: 13, color: '#9CA3AF', fontFamily: 'monospace', marginTop: 4 }}>
             https://www.scanitprintit.in/s/{shop.slug}
@@ -232,7 +212,7 @@ export default function ShopDetailUI({ shop, stats, recentOrders, day, online, s
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 14, marginBottom: 28 }}>
           <MiniStatCard label="Today Orders" value={String(stats.today.orders)} sub={fmtCurrency(stats.today.revenue)} />
           <MiniStatCard label="This Month" value={String(stats.month.orders)} sub={fmtCurrency(stats.month.revenue)} />
-          <MiniStatCard label="All-Time Orders" value={String(stats.allTime.orders)} sub={fmtCurrency(stats.allTime.revenue)} accent="#15803D" />
+          <MiniStatCard label="All-Time Paid Orders" value={String(stats.allTime.orders)} sub={fmtCurrency(stats.allTime.revenue)} accent="#15803D" />
           <MiniStatCard label="Total Pages" value={String(stats.allTime.pages)} sub={`BW: ${stats.bwOrders} · Color: ${stats.colorOrders}`} />
         </div>
 
@@ -260,6 +240,8 @@ export default function ShopDetailUI({ shop, stats, recentOrders, day, online, s
               className={styles.secondaryButton} style={{ marginTop: 12 }}>Manage finance</Link>
           </div>
         </div>
+
+        {children}
 
         <div className={styles.twoColumns} style={{ marginBottom: 18 }}>
           {/* Agent */}
@@ -297,51 +279,6 @@ export default function ShopDetailUI({ shop, stats, recentOrders, day, online, s
         <div className={styles.card} id="settings" style={{ marginBottom: 18 }}>
           <div className={styles.cardTitle}><Settings size={15} color="#D97706" /> Shop Settings</div>
           <SettingsPanel shop={shop} />
-        </div>
-
-        {/* Recent Orders */}
-        <div className={styles.card}>
-          <div className={styles.cardTitle}><FileText size={15} color="#D97706" /> Recent Orders</div>
-          {recentOrders.length === 0 ? (
-            <div style={{ color: '#9CA3AF', fontSize: 13, padding: '20px 0', textAlign: 'center' }}>No orders yet.</div>
-          ) : (
-            <div className={styles.tableWrap}>
-              <table className={styles.ordersTable}>
-                <thead>
-                  <tr>
-                    <th>Order #</th>
-                    <th>Customer</th>
-                    <th>Pages</th>
-                    <th>Mode</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                    <th>Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentOrders.map((o) => {
-                    const { settings } = o;
-                    const mode = settings && typeof settings === 'object' && !Array.isArray(settings) && settings.mode === 'COLOR' ? 'COLOR' : 'BW';
-                    return (
-                      <tr key={o.id}>
-                        <td style={{ fontFamily: 'monospace', fontSize: 12 }}>{o.orderNumber}</td>
-                        <td>{o.customerName || <span style={{ color: '#D1D5DB' }}>—</span>}</td>
-                        <td>{o.pageCount}</td>
-                        <td>
-                          <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 7px', borderRadius: 10, background: mode === 'COLOR' ? '#DBEAFE' : '#F3F4F6', color: mode === 'COLOR' ? '#1D4ED8' : '#6B7280' }}>
-                            {mode}
-                          </span>
-                        </td>
-                        <td style={{ fontWeight: 600 }}>{fmtCurrency(o.totalAmount)}</td>
-                        <td><OrderStatusBadge status={o.status} /></td>
-                        <td style={{ fontSize: 12, color: '#6B6860' }}>{formatDateTime(o.createdAt)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -87,6 +87,8 @@ test('multi-device against Postgres', { skip }, async t => {
   delete process.env.PRINT_WEB_HOST; delete process.env.VERCEL;
   const passwords = setupRoutes();
   t.after(() => prisma.$disconnect());
+  // Every sign-in here comes from one address: start clean so repeated runs do not reach the network limit.
+  await prisma.agentLoginAttempt.deleteMany();
 
   await t.test('concurrent edits preserve valid base prices and bulk discounts', async () => {
     const shop = await makeShop(passwords);

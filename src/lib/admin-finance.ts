@@ -126,22 +126,58 @@ export async function payoutStillValid(tx: Prisma.TransactionClient, shopId: str
   return verified.items > 0 && verified.items === payout._count.items && verified.amount === payout.amountPaise;
 }
 
-export async function shopOrderHistory(shopId: string, filter: string, start: Date, end: Date, skip: number) {
-  const condition = filter === 'day' ? Prisma.sql`AND ${livePayment} AND o."paidAt" >= ${start} AND o."paidAt" < ${end}`
-    : filter === 'review' ? Prisma.sql`AND (${legacyPayment} OR EXISTS (SELECT 1 FROM "OrderRefund" r WHERE ${matchingRefunds}))`
-    : Prisma.empty;
-  return prisma.$queryRaw<{
-    id: string; orderNumber: string; status: string; createdAt: Date; paidAt: Date | null; printedAt: Date | null;
-    totalPaise: number; refundPaise: number; paymentReference: string | null; cashfreeOrderId: string | null;
-    paymentEnvironment: string | null; paymentIsTest: boolean | null; payoutStatus: string | null;
-  }[]>`
+type HistoryOrder = {
+  id: string; orderNumber: string; status: string; createdAt: Date; paidAt: Date | null; printedAt: Date | null;
+  customerName: string | null; pageCount: number; mode: string | null; trialPrint: boolean;
+  totalPaise: number; refundPaise: number; paymentReference: string | null; cashfreeOrderId: string | null;
+  testPayment: boolean; needsReview: boolean; payoutStatus: string | null;
+};
+
+export function paymentStatus(order: HistoryOrder) {
+  if (order.refundPaise > 0) return order.refundPaise >= order.totalPaise ? 'Refunded' : 'Partially refunded';
+  if (order.status === 'CANCELLED_REFUNDED') return 'Refunded';
+  if (order.paidAt) return order.testPayment ? 'Test payment' : 'Paid';
+  if (order.needsReview) return 'Needs verification';
+  if (order.trialPrint) return 'Free trial';
+  return order.status === 'AWAITING_PAYMENT' ? 'Pending' : 'Unpaid';
+}
+
+function readOrders(shopId: string, condition: Prisma.Sql, limit: number, skip = 0) {
+  return prisma.$queryRaw<HistoryOrder[]>`
     SELECT o.id, o."orderNumber", o.status, o."createdAt", o."paidAt", o."printedAt", o."paymentReference", o."cashfreeOrderId",
-      o."paymentEnvironment", o."paymentIsTest", ${orderPaise}::double precision AS "totalPaise",
+      o."customerName", o."pageCount", o.settings->>'mode' AS mode,
+      (o.settings->>'trialPrint') IS NOT DISTINCT FROM 'true' AS "trialPrint",
+      (o."paymentIsTest" IS TRUE OR o."paymentEnvironment" IS NOT DISTINCT FROM 'SANDBOX' OR o.status = 'SIMULATED_PRINTED') AS "testPayment",
+      (${legacyPayment}) AS "needsReview", ${orderPaise}::double precision AS "totalPaise",
       coalesce((SELECT sum(r."amountPaise") FROM "OrderRefund" r WHERE ${matchingRefunds}), 0)::double precision AS "refundPaise",
       (SELECT p.status FROM "ShopPayoutItem" i JOIN "ShopPayout" p ON p.id = i."payoutId"
-       WHERE i."orderId" = o.id AND p.status <> 'VOID' LIMIT 1) AS "payoutStatus"
+       WHERE i."orderId" = o.id AND p."shopId" = o."shopId" AND p.status <> 'VOID' LIMIT 1) AS "payoutStatus"
     FROM "Order" o WHERE o."shopId" = ${shopId} ${condition}
-    ORDER BY coalesce(o."paidAt", o."createdAt") DESC, o.id DESC
-    LIMIT ${HISTORY_PAGE_SIZE + 1} OFFSET ${skip}
+    ORDER BY o."createdAt" DESC, o.id DESC
+    LIMIT ${limit} OFFSET ${skip}
   `;
+}
+
+export async function shopOrderHistory(shopId: string, window: ReturnType<typeof payoutWindow>,
+  query: { orders?: unknown; page?: unknown }) {
+  const page = typeof query.page === 'string' && /^[1-9]\d*$/.test(query.page) ? Math.min(100_000, Number(query.page)) : 1;
+  const filter = query.orders === 'day' || query.orders === 'review' ? query.orders : 'all';
+  const condition = filter === 'day' ? Prisma.sql`AND ${livePayment} AND o."paidAt" >= ${window.start} AND o."paidAt" < ${window.end}`
+    : filter === 'review' ? Prisma.sql`AND (${legacyPayment} OR EXISTS (SELECT 1 FROM "OrderRefund" r WHERE ${matchingRefunds}))`
+    : Prisma.empty;
+  const rows = await readOrders(shopId, condition, HISTORY_PAGE_SIZE + 1, (page - 1) * HISTORY_PAGE_SIZE);
+  return { filter, page, orders: rows.slice(0, HISTORY_PAGE_SIZE), hasNext: rows.length > HISTORY_PAGE_SIZE };
+}
+
+// Page on immutable keys so a payment update cannot move an order between export batches.
+export async function* shopOrderExport(shopId: string) {
+  const batchSize = 500;
+  let condition = Prisma.empty;
+  while (true) {
+    const rows = await readOrders(shopId, condition, batchSize);
+    if (rows.length) yield rows;
+    if (rows.length < batchSize) return;
+    const last = rows[rows.length - 1];
+    condition = Prisma.sql`AND (o."createdAt", o.id) < (${last.createdAt}, ${last.id})`;
+  }
 }
